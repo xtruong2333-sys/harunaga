@@ -67,14 +67,24 @@
 
       <!-- Notes -->
       <div class="form-group">
-        <label for="edit-notes" class="form-label">Ghi chú kịch bản / hướng tiếp cận</label>
+        <div class="notes-label-row">
+          <label for="edit-notes" class="form-label">Ghi chú kịch bản / gói YouTube Studio</label>
+          <button
+            v-if="formNotes.trim()"
+            type="button"
+            class="copy-notes-btn"
+            @click="copyNotes"
+          >
+            {{ copiedNotes ? 'Đã chép' : 'Copy ghi chú' }}
+          </button>
+        </div>
         <textarea
           id="edit-notes"
           v-model="formNotes"
           class="form-textarea"
-          rows="4"
+          rows="7"
           maxlength="5000"
-          placeholder="Ghi lại góc nhìn khác biệt, dàn ý nội dung, các điểm nhấn cần chú ý..."
+          placeholder="Ghi lại góc nhìn khác biệt, dàn ý nội dung, mô tả/tags YouTube Studio, prompt Whisk..."
           :disabled="isSaving"
         ></textarea>
       </div>
@@ -126,6 +136,20 @@ const formWorkingTitle = ref('');
 const formPriority = ref<ProductionPriority>('normal');
 const formPublishedUrl = ref('');
 const formNotes = ref('');
+const copiedNotes = ref(false);
+
+async function copyNotes() {
+  if (!formNotes.value.trim()) return;
+  try {
+    await navigator.clipboard.writeText(formNotes.value);
+    copiedNotes.value = true;
+    setTimeout(() => {
+      copiedNotes.value = false;
+    }, 1800);
+  } catch {
+    // Ignore clipboard error
+  }
+}
 
 watch(
   () => props.item,
@@ -246,7 +270,31 @@ function handleSubmit() {
 
 .form-textarea {
   resize: vertical;
-  min-height: 80px;
+  min-height: 150px;
+  line-height: 1.5;
+}
+
+.notes-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.copy-notes-btn {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--em-border, #27272A);
+  background: var(--em-surface-elevated, #18181C);
+  color: var(--em-text-secondary, #A1A1AA);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copy-notes-btn:hover {
+  color: var(--em-text, #F4F4F5);
+  border-color: var(--em-border-strong, #3F3F46);
 }
 
 .modal-footer-actions {

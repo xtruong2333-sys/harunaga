@@ -245,6 +245,9 @@ export const aiContentService = {
       thumbnail_concepts: Array.isArray(raw.thumbnail_concepts) ? raw.thumbnail_concepts : [],
       english_titles: Array.isArray(raw.english_titles) ? raw.english_titles : [],
       english_thumbnail_concepts: Array.isArray(raw.english_thumbnail_concepts) ? raw.english_thumbnail_concepts : [],
+      seo_description_en: typeof raw.seo_description_en === 'string' ? raw.seo_description_en : '',
+      seo_tags_en: typeof raw.seo_tags_en === 'string' ? raw.seo_tags_en : '',
+      intro_script_en: typeof raw.intro_script_en === 'string' ? raw.intro_script_en : '',
       hook_ideas: Array.isArray(raw.hook_ideas) ? raw.hook_ideas : [],
     };
   },
@@ -316,10 +319,89 @@ export const aiContentService = {
 
     lines.push('6. LƯU Ý TÍNH NGUYÊN BẢN (ORIGINALITY):');
     lines.push(analysis.originality_note);
+
+    if (analysis.seo_description_en || analysis.seo_tags_en || analysis.intro_script_en) {
+      lines.push('');
+      lines.push('7. GÓI YOUTUBE STUDIO & KỊCH BẢN MỞ ĐẦU (EN):');
+      if (analysis.seo_description_en) {
+        lines.push('• Mô tả SEO (EN):');
+        lines.push(analysis.seo_description_en);
+      }
+      if (analysis.seo_tags_en) {
+        lines.push(`• Tags YouTube Studio (${analysis.seo_tags_en.length}/480 ký tự):`);
+        lines.push(analysis.seo_tags_en);
+      }
+      if (analysis.intro_script_en) {
+        lines.push('• Kịch bản mở đầu (Intro Script EN):');
+        lines.push(analysis.intro_script_en);
+      }
+    }
+
     lines.push('');
     lines.push('----------------------------------------');
     lines.push('Được tạo bởi: Bắt Bài Đối Thủ (batbaidoithu.click)');
 
     return lines.join('\n');
+  },
+
+  /**
+   * Định dạng Gói Xuất Bản YouTube Studio & Whisk sạch sẽ để dán thẳng vào Notepad
+   */
+  formatStudioPackageToPlainText(
+    analysis: AiContentAnalysis,
+    videoTitle: string,
+    channelName: string
+  ): string {
+    const lines: string[] = [];
+    lines.push('GOI XUAT BAN YOUTUBE STUDIO & WHISK');
+    lines.push('===================================');
+    if (videoTitle) lines.push(`Video tham khao: ${videoTitle}`);
+    if (channelName) lines.push(`Kenh doi thu: ${channelName}`);
+    lines.push('');
+
+    const enTitles = analysis.english_titles ?? [];
+    if (enTitles.length > 0) {
+      lines.push('[1] TIEU DE TIENG ANH (CTR):');
+      enTitles.forEach((t, i) => lines.push(`${i + 1}. ${t}`));
+      lines.push('');
+    }
+
+    const viTitles = analysis.title_ideas ?? [];
+    if (viTitles.length > 0) {
+      lines.push('[2] TIEU DE TIENG VIET (THAM KHAO):');
+      viTitles.forEach((t, i) => lines.push(`${i + 1}. ${t}`));
+      lines.push('');
+    }
+
+    if (analysis.seo_description_en) {
+      lines.push('[3] MO TA YOUTUBE STUDIO (SEO EN):');
+      lines.push(analysis.seo_description_en);
+      lines.push('');
+    }
+
+    if (analysis.seo_tags_en) {
+      lines.push(`[4] TAGS YOUTUBE STUDIO (${analysis.seo_tags_en.length}/480 ky tu):`);
+      lines.push(analysis.seo_tags_en);
+      lines.push('');
+    }
+
+    if (analysis.intro_script_en) {
+      lines.push('[5] KICH BAN MO DAU (INTRO SCRIPT EN):');
+      lines.push(analysis.intro_script_en);
+      lines.push('');
+    }
+
+    const enThumbs = analysis.english_thumbnail_concepts ?? [];
+    if (enThumbs.length > 0) {
+      lines.push('[6] THUMBNAIL CONCEPT & WHISK IMAGE PROMPTS (16:9):');
+      enThumbs.forEach((c, i) => {
+        lines.push(`Concept ${i + 1}: ${c.title_en}`);
+        lines.push(`Overlay Text: ${c.overlay_text_en}`);
+        lines.push(`Whisk Prompt: ${c.image_prompt_en}`);
+        lines.push('');
+      });
+    }
+
+    return lines.join('\n').trim();
   },
 };

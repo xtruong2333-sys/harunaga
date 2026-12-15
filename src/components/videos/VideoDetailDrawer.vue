@@ -490,13 +490,22 @@
                 >
                   Phân tích lại
                 </button>
-                <button
-                  type="button"
-                  class="em-btn em-btn--secondary-sm"
-                  @click="copyFullAnalysis"
-                >
-                  Sao chép toàn bộ
-                </button>
+                <div class="em-ai-toolbar-right">
+                  <button
+                    type="button"
+                    class="em-btn em-btn--secondary-sm"
+                    @click="copyFullAnalysis"
+                  >
+                    Sao chép toàn bộ
+                  </button>
+                  <button
+                    type="button"
+                    class="em-btn em-btn--studio"
+                    @click="copyStudioPackage"
+                  >
+                    Copy Trọn Gói (Cho Notepad)
+                  </button>
+                </div>
               </div>
 
               <!-- Summary & Angle -->
@@ -654,6 +663,70 @@
                 </div>
               </div>
 
+              <!-- YouTube Studio Package & Intro Script (EN) -->
+              <div
+                v-if="hasStudioPackage"
+                class="em-drawer__card em-drawer__stack-sm"
+              >
+                <div class="em-ai-kicker-row">
+                  <span class="em-ai-kicker em-text-emerald">Gói YouTube Studio & Kịch Bản Mở Đầu</span>
+                  <span class="em-ai-lang-pill em-ai-lang-pill--en">SEO · WHISK</span>
+                </div>
+
+                <!-- SEO Description -->
+                <div v-if="seoDescriptionEn" class="em-ai-studio-block">
+                  <div class="em-ai-studio-head">
+                    <span>Mô tả chuẩn SEO (EN)</span>
+                    <button
+                      type="button"
+                      class="em-copy-btn"
+                      @click="copySnippet(seoDescriptionEn, 'Đã sao chép Mô tả SEO tiếng Anh!')"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p class="em-ai-studio-text">{{ seoDescriptionEn }}</p>
+                </div>
+
+                <!-- SEO Tags (< 480 chars) -->
+                <div v-if="seoTagsEn" class="em-ai-studio-block">
+                  <div class="em-ai-studio-head">
+                    <div class="em-ai-tags-meta">
+                      <span>Tags YouTube Studio (EN)</span>
+                      <span
+                        class="em-ai-char-counter tabular-nums"
+                        :class="seoTagsEn.length > 480 ? 'is-over' : 'is-ok'"
+                      >
+                        {{ seoTagsEn.length }}/480 ký tự
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      class="em-copy-btn"
+                      @click="copySnippet(seoTagsEn, 'Đã sao chép chuỗi Tags YouTube Studio!')"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p class="em-ai-studio-text em-ai-tags-text">{{ seoTagsEn }}</p>
+                </div>
+
+                <!-- Intro Script -->
+                <div v-if="introScriptEn" class="em-ai-studio-block">
+                  <div class="em-ai-studio-head">
+                    <span>Kịch bản mở đầu (Intro Script EN)</span>
+                    <button
+                      type="button"
+                      class="em-copy-btn"
+                      @click="copySnippet(introScriptEn, 'Đã sao chép Kịch bản mở đầu!')"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p class="em-ai-studio-text em-italic">{{ introScriptEn }}</p>
+                </div>
+              </div>
+
               <!-- Hooks -->
               <div
                 v-if="currentAnalysis.hook_ideas?.length"
@@ -771,6 +844,12 @@ const englishTitles = computed(() => currentAnalysis.value?.english_titles ?? []
 const vietnameseTitles = computed(() => currentAnalysis.value?.title_ideas ?? []);
 const englishThumbnails = computed(() => currentAnalysis.value?.english_thumbnail_concepts ?? []);
 const vietnameseThumbnails = computed(() => currentAnalysis.value?.thumbnail_concepts ?? []);
+const seoDescriptionEn = computed(() => currentAnalysis.value?.seo_description_en?.trim() || '');
+const seoTagsEn = computed(() => currentAnalysis.value?.seo_tags_en?.trim() || '');
+const introScriptEn = computed(() => currentAnalysis.value?.intro_script_en?.trim() || '');
+const hasStudioPackage = computed(
+  () => Boolean(seoDescriptionEn.value || seoTagsEn.value || introScriptEn.value)
+);
 
 const isInProduction = computed(() => {
   if (!props.videoId) return false;
@@ -1075,9 +1154,12 @@ async function handlePushAiToProduction(explicitKey?: string) {
       `Góc tiếp cận: ${analysis.content_angle}`,
       enTitle ? `Tiêu đề EN gợi ý: ${enTitle}` : '',
       viTitle && enTitle ? `Tiêu đề VN gợi ý: ${viTitle}` : '',
-      analysis.hook_ideas?.[0] ? `Hook 0-5s: "${analysis.hook_ideas[0]}"` : '',
+      analysis.seo_description_en ? `Mô tả YouTube SEO (EN):\n${analysis.seo_description_en}` : '',
+      analysis.seo_tags_en ? `Tags YouTube Studio (${analysis.seo_tags_en.length}/480):\n${analysis.seo_tags_en}` : '',
+      analysis.intro_script_en ? `Kịch bản mở đầu (Intro EN):\n${analysis.intro_script_en}` : '',
+      analysis.hook_ideas?.[0] ? `Hook 0-5s (VN): "${analysis.hook_ideas[0]}"` : '',
       enThumb
-        ? `Thumbnail EN: ${enThumb.title_en} | Overlay: "${enThumb.overlay_text_en}"\nPrompt tạo ảnh (EN): ${enThumb.image_prompt_en}`
+        ? `Thumbnail EN (${enThumb.title_en}) | Overlay: "${enThumb.overlay_text_en}"\nPrompt Whisk (EN): ${enThumb.image_prompt_en}`
         : '',
       viThumb
         ? `Thumbnail VN: ${viThumb.concept} (Chữ: "${viThumb.text_overlay}")`
@@ -1089,7 +1171,7 @@ async function handlePushAiToProduction(explicitKey?: string) {
         sourceVideoId: id,
         workingTitle: title,
         priority: 'high',
-        notes: notesParts.join('\n'),
+        notes: notesParts.join('\n\n').slice(0, 4950),
       },
       explicitKey
     );
@@ -1139,6 +1221,16 @@ async function copyFullAnalysis() {
     channelName.value
   );
   await copySnippet(formatted, 'Đã sao chép toàn bộ bản phân tích AI!');
+}
+
+async function copyStudioPackage() {
+  if (!currentAnalysis.value) return;
+  const formatted = aiContentService.formatStudioPackageToPlainText(
+    currentAnalysis.value,
+    detail.value?.title || props.previewVideo?.title || '',
+    channelName.value
+  );
+  await copySnippet(formatted, 'Đã sao chép Trọn Gói YouTube Studio & Whisk (dán vào Notepad)!');
 }
 
 function handleClose() {
@@ -1945,8 +2037,90 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-ai-toolbar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
+}
+
+.em-ai-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.em-btn--studio {
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  cursor: pointer;
+}
+
+.em-btn--studio:hover {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.em-ai-studio-block {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.em-ai-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--em-text-secondary);
+}
+
+.em-ai-tags-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.em-ai-char-counter {
+  padding: 1px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.em-ai-char-counter.is-ok {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+}
+
+.em-ai-char-counter.is-over {
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
+}
+
+.em-ai-studio-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--em-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.em-ai-tags-text {
+  color: var(--em-text-secondary);
+  font-size: 12px;
 }
 
 .em-ai-kicker {

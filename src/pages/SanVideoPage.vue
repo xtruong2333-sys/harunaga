@@ -1117,13 +1117,14 @@ function getInitials(name: string): string {
   align-self: flex-start;
   overflow-x: auto;
   max-width: 100%;
+  flex-shrink: 0;
 }
 
 .sv-subtab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
+  gap: 5px;
+  padding: 6px 10px;
   border-radius: 9px;
   border: none;
   background: transparent;
@@ -1163,28 +1164,41 @@ function getInitials(name: string): string {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  .sv-controls {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    flex: 1;
+  }
 }
 
 .sv-search-wrap {
   position: relative;
   display: flex;
   align-items: center;
+  min-width: 120px;
+  flex: 1 1 140px;
+  max-width: 185px;
 }
 
 .sv-search-icon {
   position: absolute;
-  left: 10px;
-  width: 14px;
-  height: 14px;
+  left: 9px;
+  width: 13px;
+  height: 13px;
   color: var(--em-text-muted);
   pointer-events: none;
 }
 
 .sv-search-input {
-  width: 185px;
-  padding: 7px 10px 7px 30px;
-  border-radius: 11px;
+  width: 100%;
+  min-width: 115px;
+  padding: 6px 8px 6px 28px;
+  border-radius: 10px;
   border: 1px solid var(--em-border);
   background: var(--em-surface-elevated);
   color: var(--em-text);
@@ -1198,8 +1212,10 @@ function getInitials(name: string): string {
 }
 
 .sv-select {
-  padding: 7px 10px;
-  border-radius: 11px;
+  min-width: 0;
+  max-width: 145px;
+  padding: 6px 8px;
+  border-radius: 10px;
   border: 1px solid var(--em-border);
   background: var(--em-surface-elevated);
   color: var(--em-text);
@@ -1207,6 +1223,7 @@ function getInitials(name: string): string {
   font-weight: 500;
   outline: none;
   cursor: pointer;
+  flex: 0 1 auto;
 }
 
 .sv-select:focus {
@@ -1217,15 +1234,16 @@ function getInitials(name: string): string {
 .sv-young-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 11px;
+  gap: 5px;
+  padding: 6px 9px;
+  border-radius: 10px;
   border: 1px solid var(--em-border);
   background: var(--em-surface-elevated);
   color: var(--em-text-secondary);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }

@@ -39,8 +39,30 @@ interface AiAnalysisResult {
   thumbnail_concepts: ThumbnailConcept[];
   english_titles: string[];
   english_thumbnail_concepts: EnglishThumbnailConcept[];
+  seo_description_en: string;
+  seo_tags_en: string;
+  intro_script_en: string;
   hook_ideas: string[];
   originality_note: string;
+}
+
+function clampTagsUnderLimit(rawTags: string, maxLen = 480): string {
+  const normalized = rawTags
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const kept: string[] = [];
+  for (const tag of normalized) {
+    const candidate = kept.length === 0 ? tag : `${kept.join(", ")}, ${tag}`;
+    if (candidate.length <= maxLen) {
+      kept.push(tag);
+    } else {
+      break;
+    }
+  }
+  const result = kept.join(", ");
+  if (result.length > 0) return result;
+  return rawTags.trim().slice(0, maxLen);
 }
 
 serve(async (req: Request) => {
@@ -192,10 +214,13 @@ BẮT BUỘC TRẢ VỀ ĐÚNG CẤU TRÚC JSON SCHEMA:
 - title_ideas: đúng 5 tiêu đề tiếng Việt
 - thumbnail_concepts: đúng 3 concept tiếng Việt, mỗi concept gồm concept, visual_focus, text_overlay
 - english_titles: đúng 5 tiêu đề tiếng Anh tự nhiên theo phong cách YouTube quốc tế, tối ưu sự tò mò và tỷ lệ nhấp (CTR)
-- english_thumbnail_concepts: đúng 3 concept Thumbnail tiếng Anh, mỗi concept gồm:
+- english_thumbnail_concepts: đúng 3 concept Thumbnail tiếng Anh tối ưu cho công cụ tạo ảnh Whisk, mỗi concept gồm:
   + title_en: tên ngắn gọn của concept bằng tiếng Anh
   + overlay_text_en: chữ chèn trên ảnh cực ngắn (chỉ 2-4 từ tiếng Anh dễ đọc trên điện thoại)
-  + image_prompt_en: câu lệnh tạo ảnh tiếng Anh chi tiết (mô tả chủ thể chính, hành động, bố cục tương phản cao, ánh sáng điện ảnh, tỷ lệ 16:9, ghi rõ "no text, no words, clean image" để copy dán thẳng vào công cụ tạo ảnh AI)
+  + image_prompt_en: câu lệnh tạo ảnh tiếng Anh chi tiết tối ưu cho Whisk (mô tả rõ bố cục cận cảnh nhân vật/chủ thể hoặc chia đôi Before/After đối lập, hành động biểu cảm rõ ràng, màu sắc tương phản mạnh, ánh sáng studio hoặc tự nhiên sắc nét, tỷ lệ 16:9, ghi rõ "strictly no text, no letters, no watermark, clean 16:9 composition")
+- seo_description_en: mô tả YouTube tiếng Anh chuẩn SEO gồm: (1) 2 dòng mở đầu cực cuốn chứa từ khóa chính để hút CTR, (2) 1 đoạn tóm tắt ngắn gọn giá trị video, và (3) cuối cùng là 3-5 hashtags tiếng Anh (ví dụ: #DIY #PlumbingTips #HomeRepair)
+- seo_tags_en: chuỗi từ khóa tiếng Anh phân cách bằng dấu phẩy (ví dụ: "keyword 1, keyword 2, ..."), BẮT BUỘC tổng độ dài dưới 480 ký tự để dán vừa khít ô Tags 500 ký tự của YouTube Studio
+- intro_script_en: đoạn kịch bản mở đầu tiếng Anh ngắn gọn, nói tự nhiên theo cấu trúc: lời chào mở đầu tự nhiên -> nêu nhanh vấn đề/lợi ích chính -> lời kêu gọi người xem bấm Like và Subscribe kênh
 - hook_ideas: đúng 3 câu mở đầu (0-5 giây đầu) bằng tiếng Việt
 - originality_note: lời khuyên sáng tạo độc bản bằng tiếng Việt`;
 
@@ -223,6 +248,9 @@ Tăng trưởng snapshot: ${viewDeltaText}
           "thumbnail_concepts",
           "english_titles",
           "english_thumbnail_concepts",
+          "seo_description_en",
+          "seo_tags_en",
+          "intro_script_en",
           "hook_ideas",
           "originality_note",
         ],
@@ -284,10 +312,22 @@ Tăng trưởng snapshot: ${viewDeltaText}
               properties: {
                 title_en: { type: "string", description: "Short English concept name" },
                 overlay_text_en: { type: "string", description: "Ultra-short 2-4 word English overlay text readable on mobile" },
-                image_prompt_en: { type: "string", description: "Detailed English AI image prompt covering subject, action, high-contrast composition, lighting, 16:9 aspect ratio, and no text in image" },
+                image_prompt_en: { type: "string", description: "Whisk-optimized English AI image prompt specifying close-up or Before/After split composition, bold high-contrast colors, crisp studio or natural lighting, 16:9 aspect ratio, and strictly no text, no letters, no watermark" },
               },
             },
-            description: "Exactly 3 English thumbnail concepts with short overlay text and AI image generation prompt",
+            description: "Exactly 3 Whisk-optimized English thumbnail concepts with short overlay text and detailed image prompt",
+          },
+          seo_description_en: {
+            type: "string",
+            description: "SEO-optimized English YouTube description: 2 gripping keyword-rich opening lines, 1 short value summary paragraph, and 3-5 English hashtags at the end",
+          },
+          seo_tags_en: {
+            type: "string",
+            description: "Comma-separated English YouTube tags strictly under 480 characters total",
+          },
+          intro_script_en: {
+            type: "string",
+            description: "Concise natural English YouTube intro script: natural opening greeting -> core problem/benefit hook -> clear Like and Subscribe call to action",
           },
           hook_ideas: {
             type: "array",
@@ -327,7 +367,7 @@ Tăng trưởng snapshot: ${viewDeltaText}
             json_schema: jsonSchema,
           },
           reasoning_effort: "low",
-          max_tokens: 4200,
+          max_tokens: 5200,
         }),
         signal: controller.signal,
       });
@@ -452,13 +492,20 @@ Tăng trưởng snapshot: ${viewDeltaText}
     const enTitlesValid = Array.isArray(parsed.english_titles) && parsed.english_titles.length === 5;
     const enThumbsValid = Array.isArray(parsed.english_thumbnail_concepts) && parsed.english_thumbnail_concepts.length === 3;
     const hooksValid = Array.isArray(parsed.hook_ideas) && parsed.hook_ideas.length === 3;
-    const stringsValid = Boolean(parsed.summary && parsed.content_angle && parsed.originality_note);
+    const stringsValid = Boolean(
+      parsed.summary &&
+      parsed.content_angle &&
+      parsed.originality_note &&
+      parsed.seo_description_en &&
+      parsed.seo_tags_en &&
+      parsed.intro_script_en
+    );
 
     if (!reasonsValid || !titlesValid || !thumbsValid || !enTitlesValid || !enThumbsValid || !hooksValid || !stringsValid) {
       return new Response(
         JSON.stringify({
           success: false,
-          error: "Dữ liệu phân tích AI không đúng số lượng trường thông tin bắt buộc (cần đúng 3 lý do, 5 tiêu đề VN, 5 tiêu đề EN, 3 thumbnail VN, 3 thumbnail EN, 3 hook).",
+          error: "Dữ liệu phân tích AI không đúng số lượng trường thông tin bắt buộc.",
         }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -480,6 +527,9 @@ Tăng trưởng snapshot: ${viewDeltaText}
         overlay_text_en: String(t.overlay_text_en || ""),
         image_prompt_en: String(t.image_prompt_en || ""),
       })),
+      seo_description_en: String(parsed.seo_description_en).trim(),
+      seo_tags_en: clampTagsUnderLimit(String(parsed.seo_tags_en), 480),
+      intro_script_en: String(parsed.intro_script_en).trim(),
       hook_ideas: parsed.hook_ideas.map((s: any) => String(s)),
       originality_note: String(parsed.originality_note),
     };

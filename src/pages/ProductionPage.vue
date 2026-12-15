@@ -214,8 +214,17 @@
                 </div>
 
                 <!-- Title & Notes -->
-                <h3 class="pr-card__title">{{ getDisplayTitle(card) }}</h3>
-                <p v-if="card.notes" class="pr-card__notes">{{ card.notes }}</p>
+                <h3 class="pr-card__title pr-card__clickable" title="Bấm để xem & chỉnh sửa chi tiết" @click="openEditModal(card)">
+                  {{ getDisplayTitle(card) }}
+                </h3>
+                <p
+                  v-if="card.notes"
+                  class="pr-card__notes pr-card__clickable"
+                  title="Bấm để xem đầy đủ gói nội dung & ghi chú"
+                  @click="openEditModal(card)"
+                >
+                  {{ card.notes }}
+                </p>
 
                 <!-- Stage Switcher Select -->
                 <div class="pr-card__stage-row">
@@ -1196,6 +1205,14 @@ onMounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.pr-card__clickable {
+  cursor: pointer;
+}
+
+.pr-card__clickable:hover {
+  color: var(--em-accent-rose);
 }
 
 .pr-card__notes {

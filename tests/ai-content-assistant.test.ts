@@ -393,7 +393,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
 
     it('giới hạn token hợp lý max_tokens để bảo toàn quota miễn phí', () => {
-      expect(edgeFuncContent).toContain('max_tokens: 4200');
+      expect(edgeFuncContent).toContain('max_tokens: 5200');
     });
   });
 
@@ -1610,7 +1610,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
 
     // 23. Song ngữ Anh - Việt cho Tiêu đề & Concept Thumbnail Prompt
     describe('23. Nâng cấp song ngữ Anh - Việt (english_titles & english_thumbnail_concepts)', () => {
-      it('A. Edge Function analyze-video-content định nghĩa đầy đủ english_titles và english_thumbnail_concepts trong json_schema', () => {
+      it('A. Edge Function analyze-video-content định nghĩa đầy đủ trường song ngữ & gói YouTube Studio trong json_schema', () => {
         const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
         const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
 
@@ -1619,9 +1619,13 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
         expect(edgeFuncContent).toContain('"title_en"');
         expect(edgeFuncContent).toContain('"overlay_text_en"');
         expect(edgeFuncContent).toContain('"image_prompt_en"');
+        expect(edgeFuncContent).toContain('"seo_description_en"');
+        expect(edgeFuncContent).toContain('"seo_tags_en"');
+        expect(edgeFuncContent).toContain('"intro_script_en"');
+        expect(edgeFuncContent).toContain('clampTagsUnderLimit');
       });
 
-      it('B. formatAnalysisToPlainText xuất đầy đủ tiêu đề EN và concept/prompt EN khi có dữ liệu', () => {
+      it('B. formatAnalysisToPlainText & formatStudioPackageToPlainText xuất đầy đủ tiêu đề EN, Studio SEO/Tags/Intro và Whisk prompts', () => {
         const bilingualAnalysis: AiContentAnalysis = {
           ...mockAnalysis,
           english_titles: [
@@ -1635,19 +1639,22 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
             {
               title_en: 'Red Error vs Clean Green Flow',
               overlay_text_en: 'STOP DOING THIS',
-              image_prompt_en: 'Split screen dramatic lighting 16:9 developer desk left side red error screens right side calm emerald workspace, ultra high contrast, no text, no words',
+              image_prompt_en: 'Split screen dramatic lighting 16:9 developer desk left side red error screens right side calm emerald workspace, ultra high contrast, strictly no text, no watermark',
             },
             {
               title_en: 'Skyrocketing Skill Graph',
               overlay_text_en: '2X FASTER',
-              image_prompt_en: 'Cinematic 16:9 close-up software engineer pointing at glowing rising chart, crisp rim lighting, shallow depth of field, no text',
+              image_prompt_en: 'Cinematic 16:9 close-up software engineer pointing at glowing rising chart, crisp rim lighting, shallow depth of field, strictly no text',
             },
             {
               title_en: 'Shocked Breakthrough Reaction',
               overlay_text_en: 'HIDDEN TRICK',
-              image_prompt_en: 'Expressive shocked programmer looking at dark monitor glow, high contrast editorial photography 16:9, no text',
+              image_prompt_en: 'Expressive shocked programmer looking at dark monitor glow, high contrast editorial photography 16:9, strictly no text',
             },
           ],
+          seo_description_en: 'Are you still writing code the slow way in 2026?\nDiscover the 5 developer habits that instantly double your output.\n\nIn this breakdown, we cover practical engineering workflows you can apply today.\n\n#CodingTips #SoftwareEngineering #DeveloperProductivity',
+          seo_tags_en: 'coding habits, software engineering 2026, developer productivity, clean code tips, programming workflow',
+          intro_script_en: 'Hey everyone, welcome back! If you feel like your coding speed has hit a plateau, these five habits will change how you build software forever. Hit Like and Subscribe so you do not miss the next breakdown!',
         };
 
         const text = aiContentService.formatAnalysisToPlainText(
@@ -1661,10 +1668,22 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
         expect(text).toContain('4B. CONCEPT THUMBNAIL & PROMPT TẠO ẢNH (TIẾNG ANH):');
         expect(text).toContain('Red Error vs Clean Green Flow');
         expect(text).toContain('Chữ overlay (EN): "STOP DOING THIS"');
-        expect(text).toContain('Prompt tạo ảnh (EN): Split screen dramatic lighting 16:9');
+        expect(text).toContain('7. GÓI YOUTUBE STUDIO & KỊCH BẢN MỞ ĐẦU (EN):');
+        expect(text).toContain('#CodingTips #SoftwareEngineering');
+
+        const notepadText = aiContentService.formatStudioPackageToPlainText(
+          bilingualAnalysis,
+          'Học Lập Trình Hiệu Quả',
+          'Kênh Lập Trình Hay'
+        );
+        expect(notepadText).toContain('GOI XUAT BAN YOUTUBE STUDIO & WHISK');
+        expect(notepadText).toContain('[3] MO TA YOUTUBE STUDIO (SEO EN):');
+        expect(notepadText).toContain('[4] TAGS YOUTUBE STUDIO');
+        expect(notepadText).toContain('[5] KICH BAN MO DAU (INTRO SCRIPT EN):');
+        expect(notepadText).toContain('Whisk Prompt:');
       });
 
-      it('C. VideoDetailDrawer hiển thị an toàn cả bản phân tích cũ (không có field EN) và bản song ngữ mới', async () => {
+      it('C. VideoDetailDrawer hiển thị an toàn cả bản phân tích cũ (không có field EN) và bản Gói Studio mới', async () => {
         const { default: VideoDetailDrawer } = await import('../src/components/videos/VideoDetailDrawer.vue');
         const { mount, flushPromises } = await import('@vue/test-utils');
         const { videoService } = await import('../src/services/video-service');
@@ -1703,8 +1722,9 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
           await flushPromises();
           expect(wrapper.text()).toContain('Tiêu đề Tiếng Việt (5)');
           expect(wrapper.text()).not.toContain('Tiêu đề Tiếng Anh');
+          expect(wrapper.text()).not.toContain('Gói YouTube Studio & Kịch Bản Mở Đầu');
 
-          // New bilingual result
+          // New bilingual + Studio result
           (wrapper.vm as any).aiCache = {
             'vid-bi-1': {
               ...mockAnalysis,
@@ -1713,9 +1733,12 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
                 {
                   title_en: 'Dramatic Split Setup',
                   overlay_text_en: 'WATCH THIS',
-                  image_prompt_en: 'High contrast 16:9 YouTube thumbnail visual, no text',
+                  image_prompt_en: 'High contrast 16:9 YouTube thumbnail visual, strictly no text',
                 },
               ],
+              seo_description_en: 'Line 1 hook\nLine 2 hook\n\nSummary body.\n\n#DemoTag',
+              seo_tags_en: 'tag one, tag two, tag three',
+              intro_script_en: 'Hey guys! Quick problem and hit Like & Subscribe!',
             },
           };
           await flushPromises();
@@ -1724,6 +1747,9 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
           expect(wrapper.text()).toContain('English CTR Title 1');
           expect(wrapper.text()).toContain('WATCH THIS');
           expect(wrapper.text()).toContain('Copy Prompt');
+          expect(wrapper.text()).toContain('Copy Trọn Gói (Cho Notepad)');
+          expect(wrapper.text()).toContain('Gói YouTube Studio & Kịch Bản Mở Đầu');
+          expect(wrapper.text()).toContain('27/480 ký tự');
         } finally {
           fetchDetailSpy.mockRestore();
           checkProdSpy.mockRestore();

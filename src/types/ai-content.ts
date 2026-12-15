@@ -21,6 +21,9 @@ export interface AiContentAnalysis {
   thumbnail_concepts: ThumbnailConcept[];
   english_titles?: string[];
   english_thumbnail_concepts?: EnglishThumbnailConcept[];
+  seo_description_en?: string;
+  seo_tags_en?: string;
+  intro_script_en?: string;
   hook_ideas: string[];
   originality_note: string;
 }
