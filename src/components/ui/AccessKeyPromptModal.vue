@@ -19,7 +19,7 @@
           autofocus
         />
         <div class="input-help">
-          Mã truy cập chỉ được lưu trong phiên làm việc hiện tại (sessionStorage) và tự xóa khi đóng tab.
+          Mã truy cập được lưu trên trình duyệt này (localStorage) để tự nhớ giữa các lần mở web. Có thể xóa bất cứ lúc nào ở trang Hệ Thống.
         </div>
       </div>
 

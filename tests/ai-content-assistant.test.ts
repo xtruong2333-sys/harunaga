@@ -129,20 +129,20 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
 
   // 4. Bảo vệ bằng Mã Truy Cập (APP_WRITE_ACCESS_KEY)
   describe('4. Bảo vệ bằng Mã Truy Cập (APP_WRITE_ACCESS_KEY)', () => {
-    it('ném lỗi AccessKeyRequiredError khi chưa có mã trong sessionStorage', async () => {
+    it('ném lỗi AccessKeyRequiredError khi chưa có mã trong localStorage', async () => {
       await expect(
         aiContentService.analyzeVideoContent('00000000-0000-0000-0000-000000000000')
       ).rejects.toThrow(AccessKeyRequiredError);
     });
 
-    it('lưu trữ và xóa mã trong sessionStorage với key bbdt_access_key', () => {
+    it('lưu trữ và xóa mã trong localStorage với key bbdt_access_key', () => {
       setStoredAccessKey('my_secret_key');
       expect(getStoredAccessKey()).toBe('my_secret_key');
-      expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBe('my_secret_key');
+      expect(localStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBe('my_secret_key');
 
       clearStoredAccessKey();
       expect(getStoredAccessKey()).toBeNull();
-      expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBeNull();
     });
   });
 

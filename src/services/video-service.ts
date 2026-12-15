@@ -18,7 +18,151 @@ import {
 } from '@/types/video';
 import { fetchAllBatches } from './query-pagination';
 
+function mapRawVideoRow(raw: any): VideoListItem {
+  const channelData = raw.channels || {};
+  const rawThreshold = channelData.alert_vph_threshold;
+  const channelThreshold =
+    rawThreshold !== null &&
+    rawThreshold !== undefined &&
+    !isNaN(Number(rawThreshold)) &&
+    Number(rawThreshold) > 0
+      ? Number(rawThreshold)
+      : null;
+
+  const channelMeta: VideoChannelMeta = {
+    id: channelData.id || raw.channel_id,
+    name: channelData.name || 'Kênh Chưa Rõ',
+    handle: channelData.handle || null,
+    avatarUrl: channelData.avatar_url || null,
+    alertVphThreshold: channelThreshold,
+  };
+
+  // Xử lý alert join an toàn: lấy alert mới nhất theo timestamp
+  let alertMeta: VideoAlertMeta | null = null;
+  if (raw.video_alerts) {
+    const alertsArray = Array.isArray(raw.video_alerts) ? raw.video_alerts : [raw.video_alerts];
+    if (alertsArray.length > 0) {
+      const sorted = [...alertsArray].sort((a, b) => {
+        const timeA = new Date(a.sent_at || a.created_at || 0).getTime();
+        const timeB = new Date(b.sent_at || b.created_at || 0).getTime();
+        return timeB - timeA;
+      });
+      const a = sorted[0];
+      if (a && a.id) {
+        alertMeta = {
+          id: a.id,
+          status: a.status,
+          measuredVph: a.measured_vph !== null && a.measured_vph !== undefined ? Number(a.measured_vph) : null,
+          sentAt: a.sent_at || null,
+        };
+      }
+    }
+  }
+
+  const latestVph = raw.latest_measured_vph !== null && raw.latest_measured_vph !== undefined
+    ? Number(raw.latest_measured_vph)
+    : null;
+
+  const latestDelta = raw.latest_view_delta !== null && raw.latest_view_delta !== undefined
+    ? Number(raw.latest_view_delta)
+    : null;
+
+  const latestViews =
+    raw.latest_view_count !== null && raw.latest_view_count !== undefined && !isNaN(Number(raw.latest_view_count))
+      ? Number(raw.latest_view_count)
+      : null;
+
+  const latestSnap = raw.latest_snapshot_checked_at
+    ? {
+        viewDelta: latestDelta,
+        checkedAt: raw.latest_snapshot_checked_at,
+      }
+    : null;
+
+  const isOverThreshold =
+    latestVph !== null &&
+    channelThreshold !== null &&
+    channelThreshold > 0 &&
+    latestVph >= channelThreshold;
+
+  return {
+    id: raw.id,
+    youtubeVideoId: raw.youtube_video_id,
+    channelId: raw.channel_id,
+    title: raw.title || 'Video Không Tiêu Đề',
+    url: raw.url || `https://www.youtube.com/watch?v=${raw.youtube_video_id}`,
+    thumbnailUrl: raw.thumbnail_url || null,
+    publishedAt: raw.published_at,
+    latestViewCount: latestViews,
+    latestMeasuredVph: latestVph,
+    channel: channelMeta,
+    alert: alertMeta,
+    latestSnapshot: latestSnap,
+    latestDeltaViews: latestDelta,
+    isOverThreshold,
+  };
+}
+
 export const videoService = {
+  /**
+   * Tải nhanh lô video đầu tiên (Top VPH + Mới nhất) để trang Săn Video hiển thị tức thì.
+   * Chỉ thực hiện 1 lượt song song thay vì kéo toàn bộ bảng video khi khởi động.
+   */
+  async fetchSanVideoInitialBatch(limitPerBucket = 400): Promise<{
+    videos: VideoListItem[];
+    stats: VideoStatsSummary;
+    totalCount: number;
+    hasMore: boolean;
+  }> {
+    if (!isSupabaseConfigured()) {
+      throw new DatabaseNotConfiguredError();
+    }
+
+    const supabase = getSupabase()!;
+    const selectClause =
+      '*, channels(id, name, handle, avatar_url, alert_vph_threshold), video_alerts(id, status, measured_vph, sent_at, created_at)';
+
+    const [topVphRes, recentRes] = await Promise.all([
+      supabase
+        .from('videos')
+        .select(selectClause)
+        .order('latest_measured_vph', { ascending: false, nullsFirst: false })
+        .order('id', { ascending: true })
+        .limit(limitPerBucket),
+      supabase
+        .from('videos')
+        .select(selectClause, { count: 'exact' })
+        .order('published_at', { ascending: false })
+        .order('id', { ascending: true })
+        .limit(limitPerBucket),
+    ]);
+
+    if (topVphRes.error) throw new Error(topVphRes.error.message || 'Không thể tải video VPH cao.');
+    if (recentRes.error) throw new Error(recentRes.error.message || 'Không thể tải video mới nhất.');
+
+    const byId = new Map<string, any>();
+    for (const row of topVphRes.data || []) {
+      if (row?.id) byId.set(row.id, row);
+    }
+    for (const row of recentRes.data || []) {
+      if (row?.id && !byId.has(row.id)) byId.set(row.id, row);
+    }
+
+    const videos = Array.from(byId.values())
+      .map(mapRawVideoRow)
+      .sort((a, b) => new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime());
+
+    const totalCount = typeof recentRes.count === 'number' ? recentRes.count : videos.length;
+    const stats: VideoStatsSummary = this.calculateStats(videos);
+
+    return {
+      videos,
+      stats,
+      totalCount,
+      hasMore: videos.length < totalCount,
+    };
+  },
+
   /**
    * Tải danh sách video thật kèm kênh, snapshot mới nhất và trạng thái cảnh báo
    */
@@ -40,90 +184,7 @@ export const videoService = {
     );
 
     // 2. Chuẩn hóa thành VideoListItem[] trực tiếp từ cached columns
-    const videos: VideoListItem[] = (rawVideos || []).map((raw: any) => {
-      const channelData = raw.channels || {};
-      const rawThreshold = channelData.alert_vph_threshold;
-      const channelThreshold =
-        rawThreshold !== null &&
-        rawThreshold !== undefined &&
-        !isNaN(Number(rawThreshold)) &&
-        Number(rawThreshold) > 0
-          ? Number(rawThreshold)
-          : null;
-
-      const channelMeta: VideoChannelMeta = {
-        id: channelData.id || raw.channel_id,
-        name: channelData.name || 'Kênh Chưa Rõ',
-        handle: channelData.handle || null,
-        avatarUrl: channelData.avatar_url || null,
-        alertVphThreshold: channelThreshold,
-      };
-
-      // Xử lý alert join an toàn: lấy alert mới nhất theo timestamp
-      let alertMeta: VideoAlertMeta | null = null;
-      if (raw.video_alerts) {
-        const alertsArray = Array.isArray(raw.video_alerts) ? raw.video_alerts : [raw.video_alerts];
-        if (alertsArray.length > 0) {
-          const sorted = [...alertsArray].sort((a, b) => {
-            const timeA = new Date(a.sent_at || a.created_at || 0).getTime();
-            const timeB = new Date(b.sent_at || b.created_at || 0).getTime();
-            return timeB - timeA;
-          });
-          const a = sorted[0];
-          if (a && a.id) {
-            alertMeta = {
-              id: a.id,
-              status: a.status,
-              measuredVph: a.measured_vph !== null && a.measured_vph !== undefined ? Number(a.measured_vph) : null,
-              sentAt: a.sent_at || null,
-            };
-          }
-        }
-      }
-
-      const latestVph = raw.latest_measured_vph !== null && raw.latest_measured_vph !== undefined
-        ? Number(raw.latest_measured_vph)
-        : null;
-
-      const latestDelta = raw.latest_view_delta !== null && raw.latest_view_delta !== undefined
-        ? Number(raw.latest_view_delta)
-        : null;
-
-      const latestViews =
-        raw.latest_view_count !== null && raw.latest_view_count !== undefined && !isNaN(Number(raw.latest_view_count))
-          ? Number(raw.latest_view_count)
-          : null;
-
-      const latestSnap = raw.latest_snapshot_checked_at
-        ? {
-            viewDelta: latestDelta,
-            checkedAt: raw.latest_snapshot_checked_at,
-          }
-        : null;
-
-      const isOverThreshold =
-        latestVph !== null &&
-        channelThreshold !== null &&
-        channelThreshold > 0 &&
-        latestVph >= channelThreshold;
-
-      return {
-        id: raw.id,
-        youtubeVideoId: raw.youtube_video_id,
-        channelId: raw.channel_id,
-        title: raw.title || 'Video Không Tiêu Đề',
-        url: raw.url || `https://www.youtube.com/watch?v=${raw.youtube_video_id}`,
-        thumbnailUrl: raw.thumbnail_url || null,
-        publishedAt: raw.published_at,
-        latestViewCount: latestViews,
-        latestMeasuredVph: latestVph,
-        channel: channelMeta,
-        alert: alertMeta,
-        latestSnapshot: latestSnap,
-        latestDeltaViews: latestDelta,
-        isOverThreshold,
-      };
-    });
+    const videos: VideoListItem[] = (rawVideos || []).map(mapRawVideoRow);
 
     // 3. Tính toán thống kê đầu trang
     const stats: VideoStatsSummary = this.calculateStats(videos);

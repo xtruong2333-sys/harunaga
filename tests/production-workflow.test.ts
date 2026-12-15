@@ -296,7 +296,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
   });
 
   describe('4. Bảo mật Access Key và RLS Protection Flow', () => {
-    it('ném AccessKeyRequiredError khi chưa lưu access key trong sessionStorage', async () => {
+    it('ném AccessKeyRequiredError khi chưa lưu access key trong localStorage', async () => {
       expect(getStoredAccessKey()).toBeNull();
 
       await expect(
@@ -323,16 +323,16 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       ).rejects.toThrow(AccessKeyRequiredError);
     });
 
-    it('lưu và xóa access key qua session storage an toàn', () => {
+    it('lưu và xóa access key qua localStorage an toàn', () => {
       setStoredAccessKey('my-secret-test-key');
       expect(getStoredAccessKey()).toBe('my-secret-test-key');
-      expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBe('my-secret-test-key');
+      expect(localStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBe('my-secret-test-key');
 
       const { toasts } = useToast();
       toasts.value = [];
       clearStoredAccessKey();
       expect(getStoredAccessKey()).toBeNull();
-      expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBeNull();
+      expect(localStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBeNull();
     });
   });
 

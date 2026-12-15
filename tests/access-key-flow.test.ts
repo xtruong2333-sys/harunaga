@@ -392,7 +392,7 @@ describe('Bắt Bài Đối Thủ — Luồng Mã Truy Cập Khi Thêm Kênh (Fi
     expect(errorBox).toBeNull();
   });
 
-  // K. [Yêu cầu A-D] sessionStorage chứa mã sai -> thêm kênh -> xóa mã -> mở prompt hiển thị đúng thông báo -> nhập đúng tự chạy lại
+  // K. [Yêu cầu A-D] localStorage chứa mã sai -> thêm kênh -> xóa mã -> mở prompt hiển thị đúng thông báo -> nhập đúng tự chạy lại
   it('K. [Yêu cầu A-D] Stale wrong key flow: Xóa mã sai -> Mở modal "Mã truy cập không chính xác. Vui lòng nhập lại." -> Giữ preview -> Retry thành công', async () => {
     setStoredAccessKey('wrong_old_key');
     expect(getStoredAccessKey()).toBe('wrong_old_key');

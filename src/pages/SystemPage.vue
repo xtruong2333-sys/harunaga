@@ -9,17 +9,32 @@
         </p>
       </div>
 
-      <button
-        type="button"
-        class="sys-btn sys-btn--secondary"
-        :disabled="activeTab === 'health' ? healthLoading : alertsLoading"
-        @click="activeTab === 'health' ? loadHealth() : loadAlerts()"
-      >
-        <svg :class="{ 'em-spin': activeTab === 'health' ? healthLoading : alertsLoading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-        </svg>
-        <span>Làm mới</span>
-      </button>
+      <div class="sys-header-actions">
+        <button
+          type="button"
+          class="sys-btn sys-btn--secondary"
+          :disabled="!hasStoredKey"
+          :title="hasStoredKey ? 'Xóa Mã truy cập quản trị đang lưu trên trình duyệt' : 'Chưa có Mã truy cập được lưu'"
+          @click="handleClearAccessKey"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+          </svg>
+          <span>{{ hasStoredKey ? 'Xóa mã truy cập' : 'Chưa lưu mã' }}</span>
+        </button>
+
+        <button
+          type="button"
+          class="sys-btn sys-btn--secondary"
+          :disabled="activeTab === 'health' ? healthLoading : alertsLoading"
+          @click="activeTab === 'health' ? loadHealth() : loadAlerts()"
+        >
+          <svg :class="{ 'em-spin': activeTab === 'health' ? healthLoading : alertsLoading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>Làm mới</span>
+        </button>
+      </div>
     </div>
 
     <!-- 2. 2 Sub-tabs Switcher -->
@@ -473,10 +488,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppModal from '@/components/ui/AppModal.vue';
+import { useToast } from '@/composables/useToast';
 import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
+import { getStoredAccessKey, clearStoredAccessKey } from '@/services/channel-service';
 import { dataHealthService, formatDateTime } from '@/services/data-health-service';
 import { alertHistoryService } from '@/services/alert-history-service';
 import type { DataHealthSummary, DataHealthScan } from '@/types/data-health';
@@ -491,7 +508,20 @@ type SystemTab = 'health' | 'alerts';
 
 const route = useRoute();
 const router = useRouter();
+const { showToast } = useToast();
 const { scanRevision } = useWorkspaceBadges();
+
+const hasStoredKey = ref(Boolean(getStoredAccessKey()));
+
+function syncStoredKeyStatus() {
+  hasStoredKey.value = Boolean(getStoredAccessKey());
+}
+
+function handleClearAccessKey() {
+  clearStoredAccessKey();
+  syncStoredKeyStatus();
+  showToast('Đã xóa Mã truy cập khỏi trình duyệt.', 'info');
+}
 
 const activeTab = ref<SystemTab>('health');
 
@@ -633,8 +663,20 @@ watch(scanRevision, () => {
 });
 
 onMounted(() => {
+  syncStoredKeyStatus();
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', syncStoredKeyStatus);
+    window.addEventListener('storage', syncStoredKeyStatus);
+  }
   loadHealth();
   if (activeTab.value === 'alerts') loadAlerts();
+});
+
+onUnmounted(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('focus', syncStoredKeyStatus);
+    window.removeEventListener('storage', syncStoredKeyStatus);
+  }
 });
 
 function alertStatusLabel(status: AlertStatus): string {
@@ -697,6 +739,18 @@ function formatVnDateTime(iso: string): string {
   margin-top: 2px;
   font-size: 13px;
   color: var(--em-text-muted);
+}
+
+.sys-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.sys-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .sys-btn {

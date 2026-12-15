@@ -19,7 +19,7 @@ export const INVALID_KEY_ERROR_MESSAGE = 'Mã truy cập không chính xác. Vui
 
 export function getStoredAccessKey(): string | null {
   try {
-    return sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY);
+    return localStorage.getItem(ACCESS_KEY_STORAGE_KEY);
   } catch {
     return null;
   }
@@ -27,15 +27,15 @@ export function getStoredAccessKey(): string | null {
 
 export function setStoredAccessKey(key: string): void {
   try {
-    sessionStorage.setItem(ACCESS_KEY_STORAGE_KEY, key.trim());
+    localStorage.setItem(ACCESS_KEY_STORAGE_KEY, key.trim());
   } catch {
-    // SessionStorage unavailable
+    // LocalStorage unavailable
   }
 }
 
 export function clearStoredAccessKey(): void {
   try {
-    sessionStorage.removeItem(ACCESS_KEY_STORAGE_KEY);
+    localStorage.removeItem(ACCESS_KEY_STORAGE_KEY);
   } catch {
     // Ignored
   }

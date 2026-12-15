@@ -139,6 +139,19 @@
               <option value="newest">Sắp xếp: Mới đăng nhất</option>
             </select>
 
+            <button
+              type="button"
+              class="sv-young-toggle"
+              :class="{ 'is-active': youngOnly }"
+              :aria-pressed="youngOnly"
+              title="Lọc nhanh video đăng trong 14 ngày gần nhất đạt ngưỡng tăng trưởng"
+              @click="toggleYoungOnly"
+            >
+              <span class="sv-young-dot" aria-hidden="true"></span>
+              <span>Kèo trẻ (&lt; 14 ngày)</span>
+              <span class="sv-young-count tabular-nums">{{ youngHotCount }}</span>
+            </button>
+
             <!-- View Mode Switcher -->
             <div class="sv-view-switch" role="group" aria-label="Chế độ hiển thị">
               <button
@@ -170,11 +183,11 @@
             <button
               type="button"
               class="sv-refresh-btn"
-              :disabled="loading"
+              :disabled="loading || backgroundRefreshing"
               title="Tải lại dữ liệu từ Supabase"
-              @click="loadData()"
+              @click="loadData({ forceRefresh: true })"
             >
-              <svg :class="{ 'em-spin': loading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <svg :class="{ 'em-spin': loading || backgroundRefreshing }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
               </svg>
             </button>
@@ -421,14 +434,34 @@
         </div>
       </section>
 
-      <!-- 6. Load More Pagination -->
-      <div v-if="hasMoreVisible" class="sv-load-more">
-        <span class="sv-load-more-count tabular-nums">
+      <!-- 6. Load More Pagination & Full History Trigger -->
+      <div v-if="hasMoreVisible || hasMoreFromServer" class="sv-load-more">
+        <span v-if="hasMoreVisible" class="sv-load-more-count tabular-nums">
           Đang hiển thị {{ visibleVideos.length }} / {{ filteredVideos.length }} video
         </span>
-        <button type="button" class="sv-btn sv-btn--secondary" @click="visibleLimit += 36">
-          Xem thêm 36 video
-        </button>
+        <div class="sv-load-more-actions">
+          <button
+            v-if="hasMoreVisible"
+            type="button"
+            class="sv-btn sv-btn--secondary"
+            @click="visibleLimit += 36"
+          >
+            Xem thêm 36 video
+          </button>
+          <button
+            v-if="hasMoreFromServer"
+            type="button"
+            class="sv-btn sv-btn--ghost"
+            :disabled="loadingFullHistory"
+            @click="loadAllVideos"
+          >
+            {{
+              loadingFullHistory
+                ? 'Đang tải toàn bộ...'
+                : `Tải toàn bộ lịch sử (${formatExact(totalDbCount)} video)`
+            }}
+          </button>
+        </div>
       </div>
     </template>
 
@@ -475,6 +508,46 @@ interface EnrichedVideo extends VideoListItem {
 }
 
 const VIEW_MODE_KEY = 'bbdt_san_video_view_mode';
+const SAN_VIDEO_CACHE_KEY = 'bbdt_san_video_cache_v1';
+const FOURTEEN_DAYS_MS = 14 * 24 * 3600 * 1000;
+
+interface SanVideoSnapshotCache {
+  videos: EnrichedVideo[];
+  totalCount: number;
+  hasMore: boolean;
+  savedAt: number;
+}
+
+let memorySnapshotCache: SanVideoSnapshotCache | null = null;
+
+function readSessionCache(): SanVideoSnapshotCache | null {
+  if (memorySnapshotCache) return memorySnapshotCache;
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(SAN_VIDEO_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SanVideoSnapshotCache;
+    if (!Array.isArray(parsed?.videos) || parsed.videos.length === 0) return null;
+    memorySnapshotCache = parsed;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionCache(snapshot: SanVideoSnapshotCache): void {
+  memorySnapshotCache = snapshot;
+  if (typeof window === 'undefined') return;
+  try {
+    const trimmed: SanVideoSnapshotCache = {
+      ...snapshot,
+      videos: snapshot.videos.slice(0, 800),
+    };
+    window.sessionStorage.setItem(SAN_VIDEO_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 const route = useRoute();
 const router = useRouter();
@@ -483,7 +556,11 @@ const { showToast } = useToast();
 const { scanRevision, setOverThresholdBadgeCount, incrementProductionBadgeCount } = useWorkspaceBadges();
 
 const allVideos = ref<EnrichedVideo[]>([]);
+const totalDbCount = ref(0);
+const hasMoreFromServer = ref(false);
 const loading = ref(true);
+const backgroundRefreshing = ref(false);
+const loadingFullHistory = ref(false);
 const error = ref<string | null>(null);
 
 const activeTab = ref<SubTabKey>('potential');
@@ -491,6 +568,7 @@ const searchQuery = ref('');
 const selectedChannelId = ref('all');
 const timeWindow = ref<TimeWindowKey>('all');
 const sortBy = ref<SortKey>('threshold');
+const youngOnly = ref(false);
 const viewMode = ref<ViewModeKey>(loadSavedViewMode());
 const visibleLimit = ref(36);
 
@@ -534,6 +612,14 @@ const hot24hCount = computed(() => {
   return hotVideos.value.filter((v) => new Date(v.publishedAt).getTime() >= cutoff).length;
 });
 
+const youngHotCount = computed(() => {
+  const cutoff = Date.now() - FOURTEEN_DAYS_MS;
+  return hotVideos.value.filter((v) => {
+    const pubMs = new Date(v.publishedAt).getTime();
+    return !isNaN(pubMs) && pubMs >= cutoff;
+  }).length;
+});
+
 const maxVph = computed<number | null>(() => {
   let max: number | null = null;
   for (const v of allVideos.value) {
@@ -570,7 +656,8 @@ const hasActiveFilters = computed(() => {
   return (
     searchQuery.value.trim().length > 0 ||
     selectedChannelId.value !== 'all' ||
-    timeWindow.value !== 'all'
+    timeWindow.value !== 'all' ||
+    youngOnly.value
   );
 });
 
@@ -588,6 +675,12 @@ const filteredVideos = computed(() => {
     if (activeTab.value === 'potential' && !v.isOverThreshold) return false;
     if (activeTab.value === 'velocity' && !(v.latestMeasuredVph !== null && v.latestMeasuredVph > 0)) {
       return false;
+    }
+
+    if (youngOnly.value) {
+      if (!v.isOverThreshold) return false;
+      const pubMs = new Date(v.publishedAt).getTime();
+      if (isNaN(pubMs) || pubMs < nowMs - FOURTEEN_DAYS_MS) return false;
     }
 
     if (selectedChannelId.value !== 'all' && v.channelId !== selectedChannelId.value) {
@@ -645,10 +738,20 @@ function setSubTab(tab: SubTabKey) {
   else sortBy.value = 'newest';
 }
 
+function toggleYoungOnly() {
+  youngOnly.value = !youngOnly.value;
+  visibleLimit.value = 36;
+  if (youngOnly.value && activeTab.value !== 'potential') {
+    activeTab.value = 'potential';
+    sortBy.value = 'threshold';
+  }
+}
+
 function resetFilters() {
   searchQuery.value = '';
   selectedChannelId.value = 'all';
   timeWindow.value = 'all';
+  youngOnly.value = false;
   visibleLimit.value = 36;
 }
 
@@ -672,31 +775,87 @@ async function loadInProductionSet() {
   }
 }
 
-async function loadData() {
-  loading.value = true;
+function enrichVideos(videos: VideoListItem[]): EnrichedVideo[] {
+  return videos.map((v) => {
+    const thr = v.channel.alertVphThreshold;
+    const ratio =
+      v.latestMeasuredVph !== null && thr !== null && thr > 0
+        ? Math.round((v.latestMeasuredVph / thr) * 100)
+        : null;
+    return { ...v, thresholdRatio: ratio };
+  });
+}
+
+async function loadData(options: { forceRefresh?: boolean } = {}) {
+  const { forceRefresh = false } = options;
   error.value = null;
+
+  const cached = !forceRefresh ? readSessionCache() : null;
+  if (cached && cached.videos.length > 0 && allVideos.value.length === 0) {
+    allVideos.value = cached.videos;
+    totalDbCount.value = cached.totalCount;
+    hasMoreFromServer.value = cached.hasMore;
+    setOverThresholdBadgeCount(cached.videos.filter((v) => v.isOverThreshold).length);
+    loading.value = false;
+  }
+
+  const hasVisibleData = allVideos.value.length > 0;
+  if (hasVisibleData) {
+    backgroundRefreshing.value = true;
+  } else {
+    loading.value = true;
+  }
+
   try {
-    const [{ videos }] = await Promise.all([
-      videoService.fetchTrendingVideos(),
+    const [batch] = await Promise.all([
+      videoService.fetchSanVideoInitialBatch(400),
       channelStore.channels.length === 0 ? channelStore.fetchChannels() : Promise.resolve(),
       loadInProductionSet(),
     ]);
 
-    const enriched: EnrichedVideo[] = videos.map((v) => {
-      const thr = v.channel.alertVphThreshold;
-      const ratio =
-        v.latestMeasuredVph !== null && thr !== null && thr > 0
-          ? Math.round((v.latestMeasuredVph / thr) * 100)
-          : null;
-      return { ...v, thresholdRatio: ratio };
-    });
-
+    const enriched = enrichVideos(batch.videos);
     allVideos.value = enriched;
+    totalDbCount.value = batch.totalCount;
+    hasMoreFromServer.value = batch.hasMore;
     setOverThresholdBadgeCount(enriched.filter((v) => v.isOverThreshold).length);
+
+    writeSessionCache({
+      videos: enriched,
+      totalCount: batch.totalCount,
+      hasMore: batch.hasMore,
+      savedAt: Date.now(),
+    });
   } catch (err: any) {
-    error.value = err?.message || 'Không thể tải dữ liệu từ Supabase.';
+    if (!hasVisibleData) {
+      error.value = err?.message || 'Không thể tải dữ liệu từ Supabase.';
+    }
   } finally {
     loading.value = false;
+    backgroundRefreshing.value = false;
+  }
+}
+
+async function loadAllVideos() {
+  if (loadingFullHistory.value) return;
+  loadingFullHistory.value = true;
+  try {
+    const { videos } = await videoService.fetchTrendingVideos();
+    const enriched = enrichVideos(videos);
+    allVideos.value = enriched;
+    totalDbCount.value = enriched.length;
+    hasMoreFromServer.value = false;
+    setOverThresholdBadgeCount(enriched.filter((v) => v.isOverThreshold).length);
+    writeSessionCache({
+      videos: enriched,
+      totalCount: enriched.length,
+      hasMore: false,
+      savedAt: Date.now(),
+    });
+    showToast(`Đã tải đầy đủ ${formatExact(enriched.length)} video lịch sử`, 'success');
+  } catch (err: any) {
+    showToast(err?.message || 'Không thể tải thêm video lịch sử.', 'error');
+  } finally {
+    loadingFullHistory.value = false;
   }
 }
 
@@ -788,10 +947,10 @@ watch(
 );
 
 watch(scanRevision, () => {
-  loadData();
+  loadData({ forceRefresh: true });
 });
 
-watch([searchQuery, selectedChannelId, timeWindow, sortBy], () => {
+watch([searchQuery, selectedChannelId, timeWindow, sortBy, youngOnly], () => {
   visibleLimit.value = 36;
 });
 
@@ -1027,7 +1186,7 @@ function getInitials(name: string): string {
   padding: 7px 10px 7px 30px;
   border-radius: 11px;
   border: 1px solid var(--em-border);
-  background: var(--em-bg);
+  background: var(--em-surface-elevated);
   color: var(--em-text);
   font-size: 12px;
   outline: none;
@@ -1035,18 +1194,76 @@ function getInitials(name: string): string {
 
 .sv-search-input:focus {
   border-color: var(--em-border-strong);
+  background: var(--em-surface);
 }
 
 .sv-select {
   padding: 7px 10px;
   border-radius: 11px;
   border: 1px solid var(--em-border);
-  background: var(--em-bg);
+  background: var(--em-surface-elevated);
   color: var(--em-text);
   font-size: 12px;
   font-weight: 500;
   outline: none;
   cursor: pointer;
+}
+
+.sv-select:focus {
+  border-color: var(--em-border-strong);
+  background: var(--em-surface);
+}
+
+.sv-young-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sv-young-toggle:hover {
+  color: var(--em-text);
+  border-color: var(--em-border-strong);
+}
+
+.sv-young-toggle.is-active {
+  background: var(--em-accent-rose-soft);
+  border-color: rgba(251, 113, 133, 0.5);
+  color: #FB7185;
+}
+
+.sv-young-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--em-text-muted);
+}
+
+.sv-young-toggle.is-active .sv-young-dot {
+  background: #FB7185;
+}
+
+.sv-young-count {
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--em-surface);
+  color: var(--em-text-muted);
+}
+
+.sv-young-toggle.is-active .sv-young-count {
+  background: rgba(251, 113, 133, 0.2);
+  color: #FB7185;
 }
 
 .sv-view-switch {
@@ -1528,6 +1745,30 @@ function getInitials(name: string): string {
   align-items: center;
   gap: 10px;
   padding: 8px 0 16px;
+}
+
+.sv-load-more-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.sv-btn--ghost {
+  background: transparent;
+  color: var(--em-text-secondary);
+  border-color: var(--em-border);
+}
+
+.sv-btn--ghost:hover:not(:disabled) {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+}
+
+.sv-btn--ghost:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .sv-load-more-count {

@@ -440,7 +440,7 @@ describe('Bắt Bài Đối Thủ — Kiểm thử hệ thống Kênh Theo Dõi 
   });
 
   // H. Correct Mã truy cập -> mutation accepted
-  it('H. Đúng Mã truy cập -> lưu trong sessionStorage và gửi đi trong mutation', async () => {
+  it('H. Đúng Mã truy cập -> lưu trong localStorage và gửi đi trong mutation', async () => {
     setStoredAccessKey('mat-khau-quan-tri-bi-mat');
     expect(getStoredAccessKey()).toBe('mat-khau-quan-tri-bi-mat');
 

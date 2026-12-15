@@ -224,7 +224,7 @@ table tbody tr:last-child td {
   border-bottom: none !important;
 }
 
-/* Override legacy v4-premium-ui unscoped modal, input, and button rules */
+/* Override legacy v4-premium-ui unscoped modal, input, select, and button rules */
 .modal-container {
   background: var(--em-surface) !important;
   border: 1px solid var(--em-border-strong) !important;
@@ -238,20 +238,44 @@ table tbody tr:last-child td {
   background: transparent !important;
 }
 
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea,
+.search-input,
 .form-input,
 .form-select,
 .form-textarea {
-  background: var(--em-bg) !important;
-  border: 1px solid var(--em-border) !important;
+  background-color: var(--em-surface-elevated) !important;
+  background: var(--em-surface-elevated) !important;
+  border-color: var(--em-border) !important;
   color: var(--em-text) !important;
   border-radius: 11px !important;
 }
 
+input::placeholder,
+textarea::placeholder,
+.search-input::placeholder,
+.form-input::placeholder,
+.form-textarea::placeholder {
+  color: var(--em-text-muted) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus,
+.search-input:focus,
 .form-input:focus,
 .form-select:focus,
 .form-textarea:focus {
+  background-color: var(--em-surface) !important;
+  background: var(--em-surface) !important;
   border-color: var(--em-border-strong) !important;
   box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.16) !important;
+}
+
+select option {
+  background-color: var(--em-surface);
+  color: var(--em-text);
 }
 
 .btn-primary {
