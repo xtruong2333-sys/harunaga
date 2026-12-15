@@ -8,6 +8,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 interface CollectRequest {
   accessKey: string;
   triggerSource?: 'manual' | 'schedule';
+  action?: 'collect' | 'test_discord';
+  videoId?: string;
 }
 
 const corsHeaders = {
@@ -178,6 +180,34 @@ function buildDiscordEmbed(input: {
   };
 }
 
+/**
+ * Gửi payload Embed tới Discord Webhook và trả về messageId hoặc lỗi an toàn (đã che URL)
+ */
+async function postDiscordWebhook(
+  discordWebhookUrl: string,
+  embedPayload: Record<string, unknown>
+): Promise<{ ok: true; messageId: string | null } | { ok: false; error: string }> {
+  const normalizedWebhookUrl = discordWebhookUrl.replace("discordapp.com", "discord.com");
+  const discordRes = await fetch(`${normalizedWebhookUrl}?wait=true`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": "BatBaiDoiThu/1.0 (+https://batbaidoithu.click)",
+    },
+    body: JSON.stringify(embedPayload),
+  });
+
+  if (discordRes.ok) {
+    const resBody = await discordRes.json().catch(() => ({}));
+    const messageId = resBody?.id ? String(resBody.id) : null;
+    return { ok: true, messageId };
+  }
+
+  const errText = await discordRes.text().catch(() => "");
+  const safeError = `Discord HTTP ${discordRes.status}: ${errText.slice(0, 300)}`.replace(discordWebhookUrl, "REDACTED");
+  return { ok: false, error: safeError };
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -210,19 +240,7 @@ serve(async (req: Request) => {
       );
     }
 
-    // 2. Kiểm tra YouTube API Key (Server-side secret)
-    const youtubeApiKey = Deno.env.get("YOUTUBE_API_KEY");
-    if (!youtubeApiKey) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: "Hệ thống máy chủ chưa cấu hình YOUTUBE_API_KEY. Vui lòng cài đặt secret trên Supabase.",
-        }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    // 3. Khởi tạo Supabase Server Client
+    // 2. Khởi tạo Supabase Server Client
     const supabaseUrl = Deno.env.get("SUPABASE_URL");
     let secretKey: string | null = null;
     try {
@@ -246,6 +264,108 @@ serve(async (req: Request) => {
     }
 
     const supabase = createClient(supabaseUrl, secretKey);
+
+    // Chế độ gửi tin nhắn mẫu kiểm tra Discord Rich Embed (không ghi scan_runs/video_alerts)
+    if (body.action === "test_discord") {
+      const discordWebhookUrl = Deno.env.get("DISCORD_WEBHOOK_URL");
+      if (!discordWebhookUrl || !discordWebhookUrl.trim()) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: "Chưa cấu hình DISCORD_WEBHOOK_URL trên máy chủ.",
+          }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      let sampleQuery = supabase
+        .from("videos")
+        .select(`
+          id,
+          youtube_video_id,
+          title,
+          url,
+          thumbnail_url,
+          published_at,
+          latest_measured_vph,
+          latest_view_count,
+          latest_view_delta,
+          channels:channel_id (
+            name,
+            avatar_url,
+            alert_vph_threshold
+          )
+        `);
+
+      if (body.videoId && body.videoId.trim()) {
+        sampleQuery = sampleQuery.eq("id", body.videoId.trim());
+      } else {
+        sampleQuery = sampleQuery
+          .not("latest_measured_vph", "is", null)
+          .order("published_at", { ascending: false })
+          .limit(1);
+      }
+
+      const { data: sampleRow, error: sampleErr } = await sampleQuery.maybeSingle();
+      if (sampleErr || !sampleRow) {
+        return new Response(
+          JSON.stringify({
+            success: false,
+            error: sampleErr?.message || "Không tìm thấy video mẫu để gửi thử Discord Embed.",
+          }),
+          { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const chData: any = Array.isArray(sampleRow.channels) ? sampleRow.channels[0] : sampleRow.channels;
+      const thresholdVph = Number(chData?.alert_vph_threshold) || 5000;
+      const measuredVph = Math.max(Number(sampleRow.latest_measured_vph) || 0, thresholdVph);
+      const embedPayload = buildDiscordEmbed({
+        videoId: sampleRow.id,
+        youtubeVideoId: sampleRow.youtube_video_id,
+        channelName: chData?.name || "Kênh đối thủ",
+        channelAvatarUrl: chData?.avatar_url || null,
+        videoTitle: `[TEST MẪU] ${sampleRow.title || "Video mẫu"}`,
+        videoUrl: sampleRow.url || `https://www.youtube.com/watch?v=${sampleRow.youtube_video_id}`,
+        thumbnailUrl: sampleRow.thumbnail_url || null,
+        publishedAt: sampleRow.published_at || new Date().toISOString(),
+        measuredVph,
+        currentViews: Number(sampleRow.latest_view_count) || 0,
+        viewDelta: sampleRow.latest_view_delta !== null ? Number(sampleRow.latest_view_delta) : null,
+        thresholdVph,
+      });
+
+      const sendResult = await postDiscordWebhook(discordWebhookUrl, embedPayload);
+      if (!sendResult.ok) {
+        return new Response(
+          JSON.stringify({ success: false, error: sendResult.error }),
+          { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      return new Response(
+        JSON.stringify({
+          success: true,
+          testSent: true,
+          videoId: sampleRow.id,
+          videoTitle: sampleRow.title,
+          discordMessageId: sendResult.messageId,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // 3. Kiểm tra YouTube API Key (Server-side secret)
+    const youtubeApiKey = Deno.env.get("YOUTUBE_API_KEY");
+    if (!youtubeApiKey) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "Hệ thống máy chủ chưa cấu hình YOUTUBE_API_KEY. Vui lòng cài đặt secret trên Supabase.",
+        }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
 
     // 4. Kiểm tra chống chạy chồng (Concurrency & Stale Run Protection)
     const nowUtc = new Date();
@@ -769,26 +889,15 @@ serve(async (req: Request) => {
                 thresholdVph: Number(alert.threshold_vph),
               });
 
-              const normalizedWebhookUrl = discordWebhookUrl.replace("discordapp.com", "discord.com");
-              const discordRes = await fetch(`${normalizedWebhookUrl}?wait=true`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  "User-Agent": "BatBaiDoiThu/1.0 (+https://batbaidoithu.click)",
-                },
-                body: JSON.stringify(embedPayload),
-              });
+              const sendResult = await postDiscordWebhook(discordWebhookUrl, embedPayload);
 
-              if (discordRes.ok) {
-                const resBody = await discordRes.json().catch(() => ({}));
-                const messageId = resBody?.id ? String(resBody.id) : null;
-
+              if (sendResult.ok) {
                 await supabase
                   .from("video_alerts")
                   .update({
                     status: "sent",
                     sent_at: new Date().toISOString(),
-                    discord_message_id: messageId,
+                    discord_message_id: sendResult.messageId,
                     last_error: null,
                     updated_at: new Date().toISOString(),
                   })
@@ -797,13 +906,11 @@ serve(async (req: Request) => {
                 alertsSent++;
               } else {
                 alertsFailed++;
-                const errText = await discordRes.text().catch(() => "");
-                const safeError = `Discord HTTP ${discordRes.status}: ${errText.slice(0, 300)}`.replace(discordWebhookUrl, "REDACTED");
                 await supabase
                   .from("video_alerts")
                   .update({
                     status: "failed",
-                    last_error: safeError,
+                    last_error: sendResult.error,
                     updated_at: new Date().toISOString(),
                   })
                   .eq("id", alert.id);
