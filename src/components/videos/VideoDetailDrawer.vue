@@ -441,8 +441,19 @@
 
           <!-- TAB 2: AI ASSISTANT -->
           <div v-else class="em-drawer__stack">
+            <!-- Checking Saved Analysis -->
+            <div v-if="aiCheckingSaved && !currentAnalysis && !aiLoading" class="em-drawer__ai-loading">
+              <div class="em-drawer__ai-loading-head">
+                <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>Đang kiểm tra bản phân tích đã lưu...</span>
+              </div>
+              <div class="em-skel em-skel--block skeleton-shimmer"></div>
+            </div>
+
             <!-- Analyzing Skeleton -->
-            <div v-if="aiLoading" class="em-drawer__ai-loading">
+            <div v-else-if="aiLoading" class="em-drawer__ai-loading">
               <div class="em-drawer__ai-loading-head">
                 <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
@@ -482,14 +493,23 @@
             <!-- AI Results -->
             <template v-else>
               <div class="em-ai-toolbar">
-                <button
-                  type="button"
-                  class="em-btn em-btn--ghost-sm"
-                  @click="runAiAnalysis()"
-                  title="Phân tích lại"
-                >
-                  Phân tích lại
-                </button>
+                <div class="em-ai-toolbar-left">
+                  <button
+                    type="button"
+                    class="em-btn em-btn--ghost-sm"
+                    @click="runAiAnalysis()"
+                    title="Gọi lại AI để phân tích mới và ghi đè bản lưu"
+                  >
+                    Phân tích lại
+                  </button>
+                  <span
+                    v-if="currentAiMeta?.updatedAt"
+                    class="em-ai-saved-badge tabular-nums"
+                    :title="`Model: ${currentAiMeta.modelName}`"
+                  >
+                    Đã lưu · {{ formatVnDateTime(currentAiMeta.updatedAt) }}
+                  </span>
+                </div>
                 <div class="em-ai-toolbar-right">
                   <button
                     type="button"
@@ -807,6 +827,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'added-to-production', videoId: string): void;
+  (e: 'ai-analyzed', videoId: string): void;
 }>();
 
 const { showToast } = useToast();
@@ -823,6 +844,8 @@ const chartWrapRef = ref<HTMLElement | null>(null);
 const hoverIdx = ref<number | null>(null);
 
 const aiCache = ref<Record<string, AiContentAnalysis>>({});
+const aiMetaCache = ref<Record<string, { updatedAt: string; modelName: string }>>({});
+const aiCheckingSaved = ref(false);
 const aiLoading = ref(false);
 const aiError = ref<string | null>(null);
 
@@ -838,6 +861,11 @@ const isOpen = computed(() => Boolean(props.videoId));
 const currentAnalysis = computed<AiContentAnalysis | null>(() => {
   if (!props.videoId) return null;
   return aiCache.value[props.videoId] || null;
+});
+
+const currentAiMeta = computed(() => {
+  if (!props.videoId) return null;
+  return aiMetaCache.value[props.videoId] || null;
 });
 
 const englishTitles = computed(() => currentAnalysis.value?.english_titles ?? []);
@@ -1112,6 +1140,40 @@ async function loadDetail() {
   }
 }
 
+async function loadSavedAiAnalysis(id: string) {
+  if (!id) return;
+
+  if (!aiCache.value[id]) {
+    const localSaved = aiContentService.getCachedAiAnalysisFromLocalStorage(id);
+    if (localSaved && props.videoId === id) {
+      aiCache.value = { ...aiCache.value, [id]: localSaved.analysis_data };
+      aiMetaCache.value = {
+        ...aiMetaCache.value,
+        [id]: { updatedAt: localSaved.updated_at, modelName: localSaved.model_name },
+      };
+    }
+  }
+
+  aiCheckingSaved.value = !aiCache.value[id];
+  try {
+    const dbRecord = await aiContentService.fetchSavedVideoAnalysis(id);
+    if (dbRecord && props.videoId === id) {
+      aiCache.value = { ...aiCache.value, [id]: dbRecord.analysis_data };
+      aiMetaCache.value = {
+        ...aiMetaCache.value,
+        [id]: { updatedAt: dbRecord.updated_at, modelName: dbRecord.model_name },
+      };
+      emit('ai-analyzed', id);
+    }
+  } catch {
+    // Non-fatal: fallback gracefully to ready state or local cache
+  } finally {
+    if (props.videoId === id) {
+      aiCheckingSaved.value = false;
+    }
+  }
+}
+
 async function runAiAnalysis(explicitKey?: string) {
   const id = props.videoId;
   if (!id || aiLoading.value) return;
@@ -1122,8 +1184,17 @@ async function runAiAnalysis(explicitKey?: string) {
 
   try {
     const result = await aiContentService.analyzeVideoContent(id, explicitKey);
+    const localSaved = aiContentService.getCachedAiAnalysisFromLocalStorage(id);
     aiCache.value = { ...aiCache.value, [id]: result };
-    showToast('AI đã phân tích xong ý tưởng video!', 'success');
+    aiMetaCache.value = {
+      ...aiMetaCache.value,
+      [id]: {
+        updatedAt: localSaved?.updated_at || new Date().toISOString(),
+        modelName: localSaved?.model_name || 'openai/gpt-oss-120b',
+      },
+    };
+    emit('ai-analyzed', id);
+    showToast('AI đã phân tích xong & lưu vĩnh viễn!', 'success');
   } catch (err: any) {
     if (err instanceof AccessKeyRequiredError) {
       pendingAction.value = 'ai';
@@ -1254,6 +1325,7 @@ watch(
       snapshotLimit.value = 30;
       activeTab.value = props.initialTab || 'vph';
       loadDetail();
+      loadSavedAiAnalysis(newId);
     }
   },
   { immediate: true }
@@ -1267,6 +1339,12 @@ watch(
     }
   }
 );
+
+watch(activeTab, (tab) => {
+  if (tab === 'ai' && props.videoId && !aiCache.value[props.videoId] && !aiLoading.value) {
+    loadSavedAiAnalysis(props.videoId);
+  }
+});
 
 watch(chartRange, () => {
   hoverIdx.value = null;
@@ -2041,6 +2119,22 @@ function getSnapRatio(vph: number | null): number | null {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.em-ai-toolbar-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.em-ai-saved-badge {
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
 }
 
 .em-ai-toolbar-right {

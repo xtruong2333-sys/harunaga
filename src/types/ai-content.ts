@@ -36,7 +36,20 @@ export interface AiAnalysisRequest {
 export interface AiAnalysisResponse {
   success: boolean;
   data?: AiContentAnalysis;
+  meta?: {
+    video_id?: string;
+    model_name?: string;
+    updated_at?: string;
+    persisted?: boolean;
+  };
   error?: string;
+}
+
+export interface StoredAiAnalysisRecord {
+  video_id: string;
+  analysis_data: AiContentAnalysis;
+  model_name: string;
+  updated_at: string;
 }
 
 export interface AiVideoOption {

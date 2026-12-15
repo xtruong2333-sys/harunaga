@@ -534,10 +534,35 @@ Tăng trưởng snapshot: ${viewDeltaText}
       originality_note: String(parsed.originality_note),
     };
 
+    const nowIso = new Date().toISOString();
+    const { data: savedRow, error: upsertError } = await supabase
+      .from("video_ai_analyses")
+      .upsert(
+        {
+          video_id: videoId,
+          analysis_data: validatedResult,
+          model_name: "openai/gpt-oss-120b",
+          updated_at: nowIso,
+        },
+        { onConflict: "video_id" }
+      )
+      .select("updated_at, model_name")
+      .single();
+
+    if (upsertError) {
+      console.error("Lỗi lưu cache video_ai_analyses:", upsertError);
+    }
+
     return new Response(
       JSON.stringify({
         success: true,
         data: validatedResult,
+        meta: {
+          video_id: videoId,
+          model_name: savedRow?.model_name || "openai/gpt-oss-120b",
+          updated_at: savedRow?.updated_at || nowIso,
+          persisted: !upsertError,
+        },
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );

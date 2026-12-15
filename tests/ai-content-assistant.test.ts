@@ -264,16 +264,17 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
   });
 
-  // 11. Read-only: Edge Function không mutation database (Section 30 & 50)
-  describe('11. Read-only database: Analyze Edge Function không ghi dữ liệu (Section 30 & 50)', () => {
+  // 11. Read-only core tables: Analyze Edge Function chỉ upsert kết quả vào video_ai_analyses
+  describe('11. Bảo vệ bảng dữ liệu chính: Analyze Edge Function chỉ upsert cache vào video_ai_analyses (Section 30 & 50)', () => {
     const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
     const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
 
-    it('Edge Function không chứa mutation insert, update, delete, upsert', () => {
+    it('Edge Function chỉ upsert vào video_ai_analyses và không ghi/sửa/xóa videos, channels, snapshots hay production_items', () => {
+      expect(edgeFuncContent).toContain('.from("video_ai_analyses")');
+      expect(edgeFuncContent).toContain('.upsert(');
       expect(edgeFuncContent).not.toContain('.insert(');
       expect(edgeFuncContent).not.toContain('.update(');
       expect(edgeFuncContent).not.toContain('.delete(');
-      expect(edgeFuncContent).not.toContain('.upsert(');
     });
   });
 
@@ -1753,6 +1754,55 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
         } finally {
           fetchDetailSpy.mockRestore();
           checkProdSpy.mockRestore();
+        }
+      });
+
+      it('D. fetchSavedVideoAnalysis ưu tiên đọc từ video_ai_analyses và lưu cache localStorage, không gọi Edge Function', async () => {
+        const { getSupabase } = await import('../src/services/supabase');
+        const supabaseModule = await import('../src/services/supabase');
+
+        const mockRow = {
+          video_id: 'vid-saved-1',
+          model_name: 'openai/gpt-oss-120b',
+          updated_at: '2026-12-16T00:00:00.000Z',
+          analysis_data: {
+            ...mockAnalysis,
+            seo_description_en: 'Saved SEO description',
+            seo_tags_en: 'saved, youtube, tags',
+            intro_script_en: 'Saved intro script',
+          },
+        };
+
+        const mockClient = {
+          from: () => ({
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: mockRow, error: null }),
+              }),
+            }),
+          }),
+          functions: {
+            invoke: vi.fn(),
+          },
+        };
+
+        const origConfigured = supabaseModule.isSupabaseConfigured;
+        const origGetSupabase = getSupabase;
+        vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockReturnValue(true);
+        vi.spyOn(supabaseModule, 'getSupabase').mockReturnValue(mockClient as any);
+
+        try {
+          const saved = await aiContentService.fetchSavedVideoAnalysis('vid-saved-1');
+          expect(saved).not.toBeNull();
+          expect(saved?.video_id).toBe('vid-saved-1');
+          expect(saved?.analysis_data.seo_tags_en).toBe('saved, youtube, tags');
+          expect(mockClient.functions.invoke).not.toHaveBeenCalled();
+
+          const localHit = aiContentService.getCachedAiAnalysisFromLocalStorage('vid-saved-1');
+          expect(localHit?.analysis_data.seo_description_en).toBe('Saved SEO description');
+        } finally {
+          vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockImplementation(origConfigured);
+          vi.spyOn(supabaseModule, 'getSupabase').mockImplementation(origGetSupabase);
         }
       });
     });

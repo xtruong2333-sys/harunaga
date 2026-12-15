@@ -288,6 +288,14 @@
             >
               Chờ gửi
             </div>
+
+            <div
+              v-if="aiAnalyzedIds.has(v.id)"
+              class="sv-ai-chip"
+              title="Đã có bản phân tích AI lưu trên hệ thống"
+            >
+              Đã phân tích AI
+            </div>
           </div>
 
           <div class="sv-card__body">
@@ -334,12 +342,13 @@
               <button
                 type="button"
                 class="sv-action-ai"
+                :class="{ 'is-analyzed': aiAnalyzedIds.has(v.id) }"
                 @click="openDrawer(v, 'ai')"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                 </svg>
-                <span>Phân tích AI</span>
+                <span>{{ aiAnalyzedIds.has(v.id) ? 'Xem phân tích AI' : 'Phân tích AI' }}</span>
               </button>
 
               <button
@@ -473,6 +482,7 @@
       :in-production-ids="inProductionIds"
       @close="closeDrawer"
       @added-to-production="onAddedToProduction"
+      @ai-analyzed="onAiAnalyzed"
     />
 
     <!-- Access Key Prompt Modal for Quick Add to Production -->
@@ -493,7 +503,7 @@ import { useToast } from '@/composables/useToast';
 import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
 import { useChannelStore } from '@/stores/channel-store';
 import { videoService } from '@/services/video-service';
-import { deriveThumbnailUrl } from '@/services/ai-content-service';
+import { aiContentService, deriveThumbnailUrl } from '@/services/ai-content-service';
 import { productionService, AccessKeyRequiredError } from '@/services/production-service';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase';
 import type { VideoListItem } from '@/types/video';
@@ -573,6 +583,7 @@ const viewMode = ref<ViewModeKey>(loadSavedViewMode());
 const visibleLimit = ref(36);
 
 const inProductionIds = ref<Set<string>>(new Set());
+const aiAnalyzedIds = ref<Set<string>>(new Set());
 const addingProdId = ref<string | null>(null);
 const pendingProdVideo = ref<EnrichedVideo | null>(null);
 const showAccessKeyModal = ref(false);
@@ -807,14 +818,16 @@ async function loadData(options: { forceRefresh?: boolean } = {}) {
   }
 
   try {
-    const [batch] = await Promise.all([
+    const [batch, analyzedSet] = await Promise.all([
       videoService.fetchSanVideoInitialBatch(400),
+      aiContentService.fetchAnalyzedVideoIds(),
       channelStore.channels.length === 0 ? channelStore.fetchChannels() : Promise.resolve(),
       loadInProductionSet(),
     ]);
 
     const enriched = enrichVideos(batch.videos);
     allVideos.value = enriched;
+    aiAnalyzedIds.value = analyzedSet;
     totalDbCount.value = batch.totalCount;
     hasMoreFromServer.value = batch.hasMore;
     setOverThresholdBadgeCount(enriched.filter((v) => v.isOverThreshold).length);
@@ -878,6 +891,13 @@ function onAddedToProduction(videoId: string) {
   const next = new Set(inProductionIds.value);
   next.add(videoId);
   inProductionIds.value = next;
+}
+
+function onAiAnalyzed(videoId: string) {
+  if (aiAnalyzedIds.value.has(videoId)) return;
+  const next = new Set(aiAnalyzedIds.value);
+  next.add(videoId);
+  aiAnalyzedIds.value = next;
 }
 
 async function handleQuickAddToProduction(video: EnrichedVideo, explicitKey?: string) {
@@ -1454,6 +1474,20 @@ function getInitials(name: string): string {
 .sv-alert-pill.is-pending {
   background: rgba(245, 158, 11, 0.9);
   color: #09090B;
+}
+
+.sv-ai-chip {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(139, 92, 246, 0.9);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(8px);
 }
 
 .sv-card__body {

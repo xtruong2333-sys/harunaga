@@ -12,9 +12,71 @@ import {
   AccessKeyRequiredError,
   INVALID_KEY_ERROR_MESSAGE,
 } from './channel-service';
-import type { AiContentAnalysis, AiVideoOption } from '@/types/ai-content';
+import type { AiContentAnalysis, AiVideoOption, StoredAiAnalysisRecord } from '@/types/ai-content';
 
 export { getStoredAccessKey, setStoredAccessKey, clearStoredAccessKey, AccessKeyRequiredError };
+
+const AI_ANALYSES_CACHE_KEY = 'bbdt_ai_analyses_cache_v1';
+const MAX_CACHED_AI_ANALYSES = 50;
+
+export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
+  return {
+    summary: typeof raw?.summary === 'string' ? raw.summary : '',
+    content_angle: typeof raw?.content_angle === 'string' ? raw.content_angle : '',
+    why_it_may_attract_attention: Array.isArray(raw?.why_it_may_attract_attention) ? raw.why_it_may_attract_attention : [],
+    title_ideas: Array.isArray(raw?.title_ideas) ? raw.title_ideas : [],
+    thumbnail_concepts: Array.isArray(raw?.thumbnail_concepts) ? raw.thumbnail_concepts : [],
+    english_titles: Array.isArray(raw?.english_titles) ? raw.english_titles : [],
+    english_thumbnail_concepts: Array.isArray(raw?.english_thumbnail_concepts) ? raw.english_thumbnail_concepts : [],
+    seo_description_en: typeof raw?.seo_description_en === 'string' ? raw.seo_description_en : '',
+    seo_tags_en: typeof raw?.seo_tags_en === 'string' ? raw.seo_tags_en : '',
+    intro_script_en: typeof raw?.intro_script_en === 'string' ? raw.intro_script_en : '',
+    hook_ideas: Array.isArray(raw?.hook_ideas) ? raw.hook_ideas : [],
+    originality_note: typeof raw?.originality_note === 'string' ? raw.originality_note : '',
+  };
+}
+
+function readLocalAiAnalysesMap(): Record<string, StoredAiAnalysisRecord> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(AI_ANALYSES_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getCachedAiAnalysisFromLocalStorage(videoId: string): StoredAiAnalysisRecord | null {
+  if (!videoId) return null;
+  const map = readLocalAiAnalysesMap();
+  const entry = map[videoId];
+  if (!entry || !entry.analysis_data) return null;
+  return {
+    video_id: videoId,
+    analysis_data: normalizeAiContentAnalysis(entry.analysis_data),
+    model_name: entry.model_name || 'openai/gpt-oss-120b',
+    updated_at: entry.updated_at || new Date().toISOString(),
+  };
+}
+
+export function saveAiAnalysisToLocalStorage(record: StoredAiAnalysisRecord): void {
+  if (typeof window === 'undefined' || !record?.video_id) return;
+  try {
+    const map = readLocalAiAnalysesMap();
+    map[record.video_id] = record;
+
+    // Giới hạn số bản cache localStorage tránh đầy dung lượng
+    const entries = Object.entries(map).sort(
+      (a, b) => new Date(b[1].updated_at || 0).getTime() - new Date(a[1].updated_at || 0).getTime()
+    );
+    const trimmed = Object.fromEntries(entries.slice(0, MAX_CACHED_AI_ANALYSES));
+    window.localStorage.setItem(AI_ANALYSES_CACHE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 /**
  * Suy ra URL thumbnail từ thumbnail_url hoặc youtube_video_id.
@@ -198,6 +260,73 @@ export const aiContentService = {
     };
   },
 
+  getCachedAiAnalysisFromLocalStorage(videoId: string): StoredAiAnalysisRecord | null {
+    return getCachedAiAnalysisFromLocalStorage(videoId);
+  },
+
+  /**
+   * Lấy kết quả Trợ Lý AI đã lưu vĩnh viễn trong bảng video_ai_analyses (read-only)
+   */
+  async fetchSavedVideoAnalysis(videoId: string): Promise<StoredAiAnalysisRecord | null> {
+    if (!videoId) return null;
+
+    if (!isSupabaseConfigured()) {
+      return getCachedAiAnalysisFromLocalStorage(videoId);
+    }
+
+    const supabase = getSupabase();
+    if (!supabase) {
+      return getCachedAiAnalysisFromLocalStorage(videoId);
+    }
+
+    const { data, error } = await supabase
+      .from('video_ai_analyses')
+      .select('video_id, analysis_data, model_name, updated_at')
+      .eq('video_id', videoId)
+      .maybeSingle();
+
+    if (error) {
+      console.error('Lỗi đọc video_ai_analyses:', error);
+      return getCachedAiAnalysisFromLocalStorage(videoId);
+    }
+
+    if (!data || !data.analysis_data) {
+      return null;
+    }
+
+    const record: StoredAiAnalysisRecord = {
+      video_id: data.video_id,
+      analysis_data: normalizeAiContentAnalysis(data.analysis_data),
+      model_name: data.model_name || 'openai/gpt-oss-120b',
+      updated_at: data.updated_at || new Date().toISOString(),
+    };
+
+    saveAiAnalysisToLocalStorage(record);
+    return record;
+  },
+
+  /**
+   * Lấy tập ID các video đã có phân tích AI để gắn badge ngoài danh sách
+   */
+  async fetchAnalyzedVideoIds(): Promise<Set<string>> {
+    if (!isSupabaseConfigured()) return new Set();
+    const supabase = getSupabase();
+    if (!supabase) return new Set();
+
+    const { data, error } = await supabase
+      .from('video_ai_analyses')
+      .select('video_id')
+      .limit(5000);
+
+    if (error || !data) return new Set();
+
+    const ids = new Set<string>();
+    for (const row of data) {
+      if (row?.video_id) ids.add(row.video_id);
+    }
+    return ids;
+  },
+
   /**
    * Gọi Edge Function analyze-video-content với Mã Truy Cập
    */
@@ -237,19 +366,15 @@ export const aiContentService = {
       throw new Error(errMsg);
     }
 
-    const raw = data.data as AiContentAnalysis;
-    return {
-      ...raw,
-      why_it_may_attract_attention: Array.isArray(raw.why_it_may_attract_attention) ? raw.why_it_may_attract_attention : [],
-      title_ideas: Array.isArray(raw.title_ideas) ? raw.title_ideas : [],
-      thumbnail_concepts: Array.isArray(raw.thumbnail_concepts) ? raw.thumbnail_concepts : [],
-      english_titles: Array.isArray(raw.english_titles) ? raw.english_titles : [],
-      english_thumbnail_concepts: Array.isArray(raw.english_thumbnail_concepts) ? raw.english_thumbnail_concepts : [],
-      seo_description_en: typeof raw.seo_description_en === 'string' ? raw.seo_description_en : '',
-      seo_tags_en: typeof raw.seo_tags_en === 'string' ? raw.seo_tags_en : '',
-      intro_script_en: typeof raw.intro_script_en === 'string' ? raw.intro_script_en : '',
-      hook_ideas: Array.isArray(raw.hook_ideas) ? raw.hook_ideas : [],
-    };
+    const normalized = normalizeAiContentAnalysis(data.data);
+    saveAiAnalysisToLocalStorage({
+      video_id: videoId,
+      analysis_data: normalized,
+      model_name: data?.meta?.model_name || 'openai/gpt-oss-120b',
+      updated_at: data?.meta?.updated_at || new Date().toISOString(),
+    });
+
+    return normalized;
   },
 
   /**
