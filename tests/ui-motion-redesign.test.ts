@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
-import AppIntro from '../src/components/motion/AppIntro.vue';
 import RevealItem from '../src/components/motion/RevealItem.vue';
 import MobileNavDrawer from '../src/components/ui/MobileNavDrawer.vue';
+import AppLayout from '../src/layouts/AppLayout.vue';
 import App from '../src/App.vue';
 import router from '../src/router';
 
@@ -21,64 +22,17 @@ describe('Bắt Bài Đối Thủ — Phase 19: Professional UI / UX / Motion Re
     vi.restoreAllMocks();
   });
 
-  // 1. Cinematic Entry Screen (AppIntro.vue)
-  describe('1. Màn hình Cinematic Entry Screen (AppIntro.vue)', () => {
-    it('1.1 Render đầy đủ các thành phần nhận diện thương hiệu Bắt Bài Đối Thủ', () => {
-      const wrapper = mount(AppIntro);
+  // 1. Entry Screen Removed (Direct Dashboard Access)
+  describe('1. Bỏ màn hình mở đầu AppIntro, vào thẳng giao diện chính', () => {
+    it('1.1 App.vue không render AppIntro và hiển thị trực tiếp AppLayout', () => {
+      const wrapper = mount(App, {
+        global: {
+          plugins: [createPinia(), router],
+        },
+      });
 
-      expect(wrapper.find('.brand-title').text()).toBe('BẮT BÀI ĐỐI THỦ');
-      expect(wrapper.find('.brand-tagline').text()).toContain('Theo dõi đối thủ • Phát hiện video tăng nhanh');
-      expect(wrapper.find('.status-indicator').exists()).toBe(false);
-      expect(wrapper.find('.logo-shield').exists()).toBe(true);
-      expect(wrapper.findAll('.orbital-ring').length).toBe(3);
-    });
-
-    it('1.2 Nút CTA có nhãn "Vào Bảng Điều Khiển" và icon mũi tên', () => {
-      const wrapper = mount(AppIntro);
-      const btn = wrapper.find('.entry-cta-btn');
-
-      expect(btn.exists()).toBe(true);
-      expect(btn.text()).toContain('Vào Bảng Điều Khiển');
-      expect(wrapper.find('.btn-arrow').exists()).toBe(true);
-      expect(wrapper.find('.btn-shimmer').exists()).toBe(true);
-    });
-
-    it('1.3 Bấm nút CTA kích hoạt hiệu ứng exit và emit event "enter"', async () => {
-      vi.useFakeTimers();
-      const wrapper = mount(AppIntro);
-      const btn = wrapper.find('.entry-cta-btn');
-
-      await btn.trigger('click');
-
-      // Ngay sau khi click, class intro-exiting được gắn
-      expect(wrapper.classes()).toContain('intro-exiting');
-      expect(wrapper.emitted('enter')).toBeUndefined();
-
-      // Sau thời gian animation kết thúc (360ms)
-      vi.advanceTimersByTime(370);
-      expect(wrapper.emitted('enter')).toBeDefined();
-      expect(wrapper.emitted('enter')!.length).toBe(1);
-    });
-
-    it('1.4 Nhấn phím Enter hoặc Space trên nút CTA cũng kích hoạt chuyển cảnh', async () => {
-      vi.useFakeTimers();
-      const wrapper = mount(AppIntro);
-      const btn = wrapper.find('.entry-cta-btn');
-
-      await btn.trigger('keydown.enter');
-      expect(wrapper.classes()).toContain('intro-exiting');
-
-      vi.advanceTimersByTime(370);
-      expect(wrapper.emitted('enter')!.length).toBe(1);
-    });
-
-    it('1.5 Không lưu trạng thái vĩnh viễn vào localStorage hoặc sessionStorage để hard refresh luôn xuất hiện', () => {
-      const wrapper = mount(AppIntro);
-      expect(localStorage.length).toBe(0);
-      expect(sessionStorage.length).toBe(0);
-      wrapper.unmount();
-      expect(localStorage.length).toBe(0);
-      expect(sessionStorage.length).toBe(0);
+      expect(wrapper.findComponent(AppLayout).exists()).toBe(true);
+      expect(wrapper.find('.app-intro-overlay').exists()).toBe(false);
     });
   });
 
@@ -193,42 +147,28 @@ describe('Bắt Bài Đối Thủ — Phase 19: Professional UI / UX / Motion Re
 
   // 4. App Integration & Direct Deep Linking
   describe('4. Tích hợp App.vue và Giữ nguyên Deep Linking', () => {
-    it('4.1 App.vue khởi tạo với AppIntro hiển thị và ẩn đi khi kích hoạt enter', async () => {
+    it('4.1 App.vue khởi tạo trực tiếp với AppLayout và Sticky Navbar 4 tab', async () => {
       const wrapper = mount(App, {
         global: {
-          plugins: [router],
+          plugins: [createPinia(), router],
         },
       });
 
-      // AppIntro xuất hiện trên cùng
-      expect(wrapper.findComponent(AppIntro).exists()).toBe(true);
-
-      // Kích hoạt enter
-      const intro = wrapper.findComponent(AppIntro);
-      await intro.vm.$emit('enter');
-
-      // Sau khi enter, AppIntro được gỡ bỏ khỏi DOM
-      expect(wrapper.findComponent(AppIntro).exists()).toBe(false);
+      expect(wrapper.findComponent(AppLayout).exists()).toBe(true);
+      expect(wrapper.find('.em-navbar').exists()).toBe(true);
     });
 
-    it('4.2 Giữ nguyên Deep Link URL khi khởi động và sau khi vào Dashboard', async () => {
-      await router.push('/so-sanh-kenh');
+    it('4.2 Giữ nguyên Deep Link URL khi khởi động', async () => {
+      await router.push('/kenh-theo-doi?subtab=compare');
       await router.isReady();
 
-      const wrapper = mount(App, {
+      mount(App, {
         global: {
-          plugins: [router],
+          plugins: [createPinia(), router],
         },
       });
 
-      expect(router.currentRoute.value.path).toBe('/so-sanh-kenh');
-
-      // Kích hoạt enter
-      const intro = wrapper.findComponent(AppIntro);
-      await intro.vm.$emit('enter');
-
-      // URL vẫn giữ nguyên là /so-sanh-kenh, KHÔNG bị cưỡng chế về /tong-quan
-      expect(router.currentRoute.value.path).toBe('/so-sanh-kenh');
+      expect(router.currentRoute.value.fullPath).toBe('/kenh-theo-doi?subtab=compare');
     });
   });
 

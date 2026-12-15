@@ -1,771 +1,532 @@
 <template>
-  <div class="app-layout" :class="{ 'is-sidebar-collapsed': sidebarCollapsed }">
-    <IntelligenceField />
-
-    <!-- Desktop Sidebar (260px -> 72px) -->
-    <aside
-      class="app-sidebar command-rail"
-      :class="{ 'sidebar-collapsed': sidebarCollapsed }"
-      aria-label="Điều hướng chính"
-    >
-      <!-- Sidebar Header -->
-      <div class="sidebar-header">
-        <router-link to="/tong-quan" class="sidebar-brand rail-brand" title="BẮT BÀI ĐỐI THỦ">
-          <div class="brand-logo-mark">
-            <span class="rail-brand__core"></span>
-            <span class="rail-brand__pulse"></span>
+  <div class="em-app-shell">
+    <!-- Sticky Top Glass Navbar -->
+    <header class="em-navbar">
+      <div class="em-navbar__inner">
+        <!-- Left: Minimalist Brand Logo -->
+        <router-link to="/san-video" class="em-brand">
+          <div class="em-brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
           </div>
-          <div v-if="!sidebarCollapsed" class="brand-info">
-            <div class="brand-name">BẮT BÀI ĐỐI THỦ</div>
-            <div class="brand-tagline">YouTube Intelligence OS</div>
+          <div class="em-brand__text">
+            <span class="em-brand__title font-display">Bắt Bài Đối Thủ</span>
+            <span class="em-brand__tag">THEO DÕI ĐỐI THỦ</span>
           </div>
         </router-link>
 
-        <button
-          type="button"
-          class="sidebar-collapse-btn"
-          :class="{ 'btn-collapsed': sidebarCollapsed }"
-          :title="sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'"
-          :aria-label="sidebarCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'"
-          @click="toggleSidebar"
-        >
-          <AppIcon
-            :name="sidebarCollapsed ? 'chevron-right' : 'chevron-left'"
-            size="15"
-          />
-        </button>
-      </div>
-
-      <!-- Navigation Body -->
-      <nav class="sidebar-nav rail-nav">
-        <div v-for="group in navGroups" :key="group.title" class="nav-group">
-          <div v-if="!sidebarCollapsed" class="nav-group-title">{{ group.title }}</div>
-          <div class="nav-group-items">
-            <router-link
-              v-for="item in group.items"
-              :key="item.to"
-              :to="item.to"
-              class="sidebar-item rail-item"
-              active-class="sidebar-item--active rail-item--active"
-              @mouseenter="showTooltip($event, item)"
-              @mouseleave="hideTooltip"
-              @focus="showTooltip($event, item)"
-              @blur="hideTooltip"
+        <!-- Center: 4 Pill Navigation Tabs (Desktop) -->
+        <nav class="em-nav-pills" aria-label="Điều hướng chính">
+          <router-link
+            v-for="tab in navTabs"
+            :key="tab.key"
+            :to="tab.to"
+            class="em-nav-pill"
+            :class="{ 'is-active': activeNavTab === tab.key }"
+          >
+            <span>{{ tab.label }}</span>
+            <span
+              v-if="tab.key === 'videos' && overThresholdCount !== null"
+              class="em-nav-badge em-nav-badge--rose tabular-nums"
+              title="Video Tiềm năng / Vượt ngưỡng"
             >
-              <div class="item-icon-wrap">
-                <AppIcon :name="item.icon" size="18" />
-              </div>
-              <span v-if="!sidebarCollapsed" class="item-label-wrap rail-label">
-                <strong class="item-title">{{ item.label }}</strong>
-                <small v-if="item.hint" class="item-hint">{{ item.hint }}</small>
-              </span>
-            </router-link>
-          </div>
-        </div>
-      </nav>
+              {{ overThresholdCount }}
+            </span>
+            <span
+              v-else-if="tab.key === 'production' && productionCount !== null"
+              class="em-nav-badge em-nav-badge--emerald tabular-nums"
+            >
+              {{ productionCount }}
+            </span>
+            <span
+              v-else-if="tab.key === 'system'"
+              class="em-nav-dot animate-pulse-dot"
+              aria-hidden="true"
+            ></span>
+          </router-link>
+        </nav>
 
-      <!-- Sidebar Footer -->
-      <div class="sidebar-footer rail-footer">
-        <div class="sidebar-theme-wrapper rail-theme-wrapper">
+        <!-- Right: Quick Search (Ctrl+K), Scan Now, Theme Toggle -->
+        <div class="em-nav-actions">
+          <button
+            type="button"
+            class="em-search-btn"
+            title="Tìm nhanh (Ctrl+K)"
+            @click="cmdOpen = true"
+          >
+            <svg class="em-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <span class="em-search-btn__label">Tìm nhanh...</span>
+            <kbd class="em-kbd">Ctrl K</kbd>
+          </button>
+
+          <button
+            type="button"
+            class="em-scan-btn"
+            :disabled="isScanning"
+            title="Quét dữ liệu mới nhất từ YouTube"
+            @click="handleGlobalScan()"
+          >
+            <svg
+              class="em-action-icon"
+              :class="{ 'em-spin': isScanning }"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.3"
+              aria-hidden="true"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>{{ isScanning ? 'Đang quét...' : 'Quét Ngay' }}</span>
+          </button>
+
           <ThemeToggle size="sm" />
         </div>
       </div>
-    </aside>
 
-    <!-- Floating Portal Tooltip for Collapsed Sidebar -->
-    <teleport to="body">
-      <div
-        v-if="sidebarCollapsed && activeTooltip"
-        class="sidebar-portal-tooltip"
-        :style="{
-          top: `${activeTooltip.top}px`,
-          left: `${activeTooltip.left}px`,
-        }"
-        role="tooltip"
-      >
-        <div class="tooltip-title">{{ activeTooltip.label }}</div>
-        <div v-if="activeTooltip.hint" class="tooltip-hint">{{ activeTooltip.hint }}</div>
-      </div>
-    </teleport>
-
-    <!-- Desktop Topbar -->
-    <header
-      class="workspace-topbar"
-      :class="{ 'topbar-collapsed': sidebarCollapsed }"
-    >
-      <div class="workspace-context">
-        <div class="workspace-eyebrow">
-          <span class="signal-dot"></span>
-          BẮT BÀI ĐỐI THỦ · INTELLIGENCE OS
-        </div>
-      </div>
-
-      <div class="workspace-actions">
-        <div class="workspace-mode-badge">
-          <span>INTELLIGENCE WORKSPACE</span>
-        </div>
-        <ThemeToggle size="sm" />
-      </div>
-    </header>
-
-    <!-- Mobile Topbar -->
-    <header class="mobile-topbar">
-      <div class="brand-mobile">
-        <span class="brand-mobile-core"></span>
-        <div>
-          <div class="brand-mobile-title">BẮT BÀI ĐỐI THỦ</div>
-          <div class="brand-mobile-subtitle">YouTube Intelligence</div>
-        </div>
-      </div>
-
-      <div class="mobile-topbar-actions">
-        <ThemeToggle size="sm" />
-        <button
-          class="mobile-menu-btn"
-          type="button"
-          aria-label="Mở menu điều hướng"
-          @click="mobileDrawerOpen = true"
+      <!-- Mobile Navigation Strip -->
+      <nav class="em-mobile-nav" aria-label="Điều hướng di động">
+        <router-link
+          v-for="tab in navTabs"
+          :key="`m-${tab.key}`"
+          :to="tab.to"
+          class="em-nav-pill"
+          :class="{ 'is-active': activeNavTab === tab.key }"
         >
-          <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="4" y1="7" x2="20" y2="7"></line>
-            <line x1="4" y1="12" x2="20" y2="12"></line>
-            <line x1="4" y1="17" x2="20" y2="17"></line>
-          </svg>
-        </button>
-      </div>
+          <span>{{ tab.label }}</span>
+          <span
+            v-if="tab.key === 'videos' && overThresholdCount !== null"
+            class="em-nav-badge em-nav-badge--rose tabular-nums"
+          >
+            {{ overThresholdCount }}
+          </span>
+          <span
+            v-else-if="tab.key === 'production' && productionCount !== null"
+            class="em-nav-badge em-nav-badge--emerald tabular-nums"
+          >
+            {{ productionCount }}
+          </span>
+          <span
+            v-else-if="tab.key === 'system'"
+            class="em-nav-dot animate-pulse-dot"
+            aria-hidden="true"
+          ></span>
+        </router-link>
+      </nav>
     </header>
 
-    <MobileNavDrawer v-model="mobileDrawerOpen" />
-
-    <!-- Main Content Area -->
-    <main
-      class="main-content"
-      :class="{ 'content-collapsed': sidebarCollapsed }"
-    >
-      <div class="main-content__inner">
+    <!-- Main Workspace -->
+    <main class="em-main">
+      <div class="em-main__inner">
         <slot />
       </div>
     </main>
+
+    <!-- Quick Search Command Palette (Ctrl+K) -->
+    <CommandPaletteModal v-model="cmdOpen" />
+
+    <!-- Access Key Prompt for Global Scan -->
+    <AccessKeyPromptModal
+      v-model="showAccessKeyModal"
+      :initial-error="accessKeyError"
+      @confirmed="onAccessKeyConfirmed"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
+import { useRoute } from 'vue-router';
 import ThemeToggle from '@/components/ui/ThemeToggle.vue';
-import MobileNavDrawer from '@/components/ui/MobileNavDrawer.vue';
-import IntelligenceField from '@/components/motion/IntelligenceField.vue';
+import CommandPaletteModal from '@/components/ui/CommandPaletteModal.vue';
+import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
+import { useToast } from '@/composables/useToast';
+import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
+import { collectorService } from '@/services/collector-service';
+import { AccessKeyRequiredError } from '@/services/channel-service';
 
-interface NavItem {
-  to: string;
-  icon: string;
-  label: string;
-  hint?: string;
-}
+type NavTabKey = 'videos' | 'channels' | 'production' | 'system';
 
-interface NavGroup {
-  title: string;
-  items: NavItem[];
-}
+const route = useRoute();
+const { showToast } = useToast();
+const {
+  overThresholdCount,
+  productionCount,
+  refreshWorkspaceBadges,
+  bumpScanRevision,
+} = useWorkspaceBadges();
 
-const mobileDrawerOpen = ref(false);
-const sidebarCollapsed = ref(false);
+const cmdOpen = ref(false);
+const isScanning = ref(false);
+const showAccessKeyModal = ref(false);
+const accessKeyError = ref<string | null>(null);
 
-const activeTooltip = ref<{
-  label: string;
-  hint?: string;
-  top: number;
-  left: number;
-} | null>(null);
-
-function showTooltip(e: Event, item: NavItem) {
-  if (!sidebarCollapsed.value) return;
-  const target = e.currentTarget as HTMLElement | null;
-  if (!target) return;
-  const rect = target.getBoundingClientRect();
-  activeTooltip.value = {
-    label: item.label,
-    hint: item.hint,
-    top: rect.top + rect.height / 2,
-    left: rect.right + 10,
-  };
-}
-
-function hideTooltip() {
-  activeTooltip.value = null;
-}
-
-const navGroups: NavGroup[] = [
-  {
-    title: 'TỔNG QUAN',
-    items: [
-      { to: '/tong-quan', icon: 'dashboard', label: 'Tổng Quan', hint: 'Trung tâm tín hiệu' },
-      { to: '/bao-cao', icon: 'file-text', label: 'Báo Cáo', hint: 'Tổng hợp dữ liệu' },
-    ],
-  },
-  {
-    title: 'THEO DÕI VIDEO',
-    items: [
-      { to: '/video-moi-dang', icon: 'clock', label: 'Video Mới', hint: 'Upload gần nhất' },
-      { to: '/video-tiem-nang', icon: 'zap', label: 'Cơ Hội', hint: 'Video tiềm năng' },
-      { to: '/videos', icon: 'trending-up', label: 'Radar Tăng', hint: 'Video breakout' },
-    ],
-  },
-  {
-    title: 'ĐỐI THỦ & LỊCH',
-    items: [
-      { to: '/kenh-theo-doi', icon: 'tv', label: 'Đối Thủ', hint: 'Mạng lưới kênh' },
-      { to: '/so-sanh-kenh', icon: 'bar-chart-2', label: 'So Sánh', hint: 'Đối chiếu kênh' },
-      { to: '/lich-dang-doi-thu', icon: 'calendar', label: 'Lịch Đăng', hint: 'Pattern xuất bản' },
-    ],
-  },
-  {
-    title: 'HỆ THỐNG & AI',
-    items: [
-      { to: '/lich-su-canh-bao', icon: 'bell', label: 'Cảnh Báo', hint: 'Lịch sử tín hiệu' },
-      { to: '/tro-ly-noi-dung', icon: 'sparkles', label: 'AI Studio', hint: 'Trợ lý nội dung' },
-      { to: '/tien-do-san-xuat', icon: 'clipboard-list', label: 'Sản Xuất', hint: 'Pipeline nội dung' },
-      { to: '/tinh-trang-du-lieu', icon: 'database', label: 'Dữ Liệu', hint: 'Sức khỏe hệ thống' },
-    ],
-  },
+const navTabs: Array<{ key: NavTabKey; label: string; to: string }> = [
+  { key: 'videos', label: 'Săn Video', to: '/san-video' },
+  { key: 'channels', label: 'Kênh Đối Thủ', to: '/kenh-theo-doi' },
+  { key: 'production', label: 'Sản Xuất', to: '/tien-do-san-xuat' },
+  { key: 'system', label: 'Hệ Thống', to: '/tinh-trang-du-lieu' },
 ];
 
-function toggleSidebar() {
-  sidebarCollapsed.value = !sidebarCollapsed.value;
-  hideTooltip();
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem('bbdt_sidebar_collapsed', String(sidebarCollapsed.value));
-    } catch {
-      // Ignore localStorage write error
+const activeNavTab = computed<NavTabKey>(() => {
+  const metaTab = route.meta?.navTab as NavTabKey | undefined;
+  if (metaTab) return metaTab;
+  return 'videos';
+});
+
+async function handleGlobalScan(providedKey?: string) {
+  if (isScanning.value) return;
+  isScanning.value = true;
+  accessKeyError.value = null;
+
+  try {
+    if (!providedKey) {
+      showToast('Đang đồng bộ dữ liệu VPH mới nhất từ YouTube...', 'info');
     }
+    const res = await collectorService.triggerCollection(providedKey, 'manual');
+    if (res?.skipped) {
+      showToast(res.reason || 'Phiên quét trước đang chạy, đã bỏ qua để tránh trùng lặp.', 'warning', 4200);
+    } else if (res?.run) {
+      showToast(
+        `Quét xong ${res.run.channelsSuccess}/${res.run.channelsTotal} kênh • ${res.run.videosFound} video`,
+        'success',
+        4200
+      );
+    } else {
+      showToast('Quét hoàn tất! Đã cập nhật chỉ số VPH mới nhất.', 'success', 4200);
+    }
+    await refreshWorkspaceBadges();
+    bumpScanRevision();
+  } catch (err: any) {
+    if (err instanceof AccessKeyRequiredError) {
+      accessKeyError.value = err.message;
+      showAccessKeyModal.value = true;
+    } else {
+      showToast(err?.message || 'Không thể quét dữ liệu lúc này.', 'error', 4200);
+    }
+  } finally {
+    isScanning.value = false;
+  }
+}
+
+function onAccessKeyConfirmed(key: string) {
+  showAccessKeyModal.value = false;
+  handleGlobalScan(key);
+}
+
+function handleKeydown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    cmdOpen.value = true;
   }
 }
 
 onMounted(() => {
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('bbdt_sidebar_collapsed');
-      if (saved !== null) {
-        sidebarCollapsed.value = saved === 'true';
-      }
-    } catch {
-      // Ignore localStorage read error
-    }
-  }
+  refreshWorkspaceBadges();
+  window.addEventListener('keydown', handleKeydown);
 });
 
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown);
+});
 </script>
 
 <style scoped>
-.app-layout {
-  position: relative;
+.em-app-shell {
   min-height: 100vh;
-  max-width: 100vw;
-  overflow-x: clip;
-  background: transparent;
-}
-
-.app-sidebar,
-.command-rail {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 50;
-  width: 236px;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #0B1323 0%, #0D1728 55%, #0A1220 100%);
-  border-right: 1px solid rgba(148,163,184,.14);
-  box-shadow: 8px 0 28px rgba(6,15,28,.12);
-  transition: width .22s cubic-bezier(.16,1,.3,1);
+  background: var(--em-bg);
+  color: var(--em-text);
 }
 
-.sidebar-collapsed {
-  width: 72px;
-}
-
-.sidebar-header {
-  min-height: 70px;
-  padding: 15px 14px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  border-bottom: 1px solid rgba(148,163,184,.13);
-}
-
-.sidebar-collapsed .sidebar-header {
-  padding: 14px 8px;
-  flex-direction: column;
-  justify-content: center;
-  gap: 8px;
-}
-
-.sidebar-brand,
-.rail-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  text-decoration: none;
-}
-
-.brand-logo-mark {
-  position: relative;
-  width: 38px;
-  height: 38px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(59,130,246,.25), rgba(37,99,235,.08));
-  border: 1px solid rgba(96,165,250,.32);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 8px 18px rgba(37,99,235,.12);
-}
-
-.rail-brand__core {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: #60A5FA;
-  box-shadow: 0 0 12px rgba(96,165,250,.9);
-}
-
-.rail-brand__pulse {
-  position: absolute;
-  inset: 7px;
-  border: 1px solid rgba(96,165,250,.5);
-  border-radius: 50%;
-  opacity: .55;
-  animation: orbit-pulse 2.8s ease-out infinite;
-}
-
-.brand-info {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.brand-name {
-  color: #F6F9FC;
-  font-size: 14px;
-  font-weight: 760;
-  letter-spacing: -.01em;
-  white-space: nowrap;
-}
-
-.brand-tagline {
-  color: #8FA4BD;
-  font-size: 11px;
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.sidebar-collapse-btn {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  padding: 0;
-  border-radius: 9px;
-  border: 1px solid rgba(148,163,184,.16);
-  background: rgba(255,255,255,.055);
-  color: #A9B9CA;
-  cursor: pointer;
-}
-
-.sidebar-collapse-btn:hover {
-  background: rgba(59,130,246,.16);
-  color: #DBEAFE;
-  border-color: rgba(96,165,250,.28);
-}
-
-.sidebar-nav,
-.rail-nav {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: 18px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(148,163,184,.24) transparent;
-}
-
-.sidebar-collapsed .sidebar-nav {
-  padding: 14px 6px;
-  gap: 10px;
-  align-items: center;
-}
-
-.nav-group {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  width: 100%;
-}
-
-.nav-group-title {
-  padding: 0 10px 6px;
-  color: #647A93;
-  font-size: 10.5px;
-  font-weight: 750;
-  letter-spacing: .10em;
-  text-transform: uppercase;
-}
-
-.nav-group-items {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.sidebar-item,
-.rail-item {
-  min-height: 44px;
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  color: #AEBCCD;
-  text-decoration: none;
-  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease;
-}
-
-.sidebar-collapsed .sidebar-item {
-  width: 44px;
-  height: 42px;
-  padding: 8px;
-  justify-content: center;
-  margin: 0 auto;
-}
-
-.sidebar-item:hover,
-.rail-item:hover {
-  color: #F4F8FC;
-  background: rgba(255,255,255,.055);
-  border-color: rgba(148,163,184,.10);
-}
-
-.sidebar-item--active,
-.rail-item--active {
-  color: #FFFFFF;
-  background: linear-gradient(135deg, rgba(37,99,235,.96), rgba(29,78,216,.88));
-  border-color: rgba(96,165,250,.45);
-  box-shadow: 0 8px 20px rgba(37,99,235,.23), inset 0 1px 0 rgba(255,255,255,.14);
-}
-
-.item-icon-wrap {
-  width: 22px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-}
-
-.item-label-wrap,
-.rail-label {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-}
-
-.item-title {
-  color: inherit;
-  font-size: 13.5px;
-  font-weight: 650;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.item-hint {
-  color: #778CA5;
-  font-size: 10.8px;
-  line-height: 1.25;
-}
-
-.sidebar-item--active .item-hint {
-  color: rgba(255,255,255,.72);
-}
-
-.sidebar-footer,
-.rail-footer {
-  padding: 12px 14px;
-  border-top: 1px solid rgba(148,163,184,.12);
-  background: rgba(0,0,0,.10);
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-}
-
-.sidebar-collapsed .sidebar-footer {
-  padding: 12px 6px;
-  justify-content: center;
-}
-
-.workspace-topbar {
-  margin-left: 236px;
-  height: 54px;
+/* Sticky Top Glass Navbar */
+.em-navbar {
   position: sticky;
   top: 0;
   z-index: 40;
+  width: 100%;
+  background: var(--em-surface-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--em-border);
+}
+
+.em-navbar__inner {
+  max-width: var(--em-container-max);
+  margin: 0 auto;
+  padding: 0 24px;
+  height: var(--em-nav-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 28px;
-  background: rgba(255,255,255,.94);
-  border-bottom: 1px solid var(--border);
-  box-shadow: 0 1px 0 rgba(15,31,53,.02);
-  backdrop-filter: blur(10px);
-  transition: margin-left .22s cubic-bezier(.16,1,.3,1);
+  gap: 12px;
 }
 
-[data-theme="dark"] .workspace-topbar {
-  background: rgba(15,26,43,.94);
-}
-
-.topbar-collapsed {
-  margin-left: 72px;
-}
-
-.workspace-context {
-  display: flex;
-  align-items: center;
-}
-
-.workspace-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: .07em;
-  text-transform: uppercase;
-}
-
-.signal-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #2563EB;
-  box-shadow: 0 0 0 4px rgba(37,99,235,.10);
-}
-
-.workspace-actions {
+/* Left Brand */
+.em-brand {
   display: flex;
   align-items: center;
   gap: 10px;
+  text-decoration: none;
+  color: var(--em-text);
+  flex-shrink: 0;
 }
 
-.workspace-mode-badge {
+.em-brand__mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #F43F5E 0%, #E11D48 55%, #F97316 100%);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(244, 63, 94, 0.25);
+  transition: transform 160ms ease;
+}
+
+.em-brand:hover .em-brand__mark {
+  transform: scale(1.05);
+}
+
+.em-brand__mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.em-brand__text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.em-brand__title {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--em-text);
+}
+
+.em-brand__tag {
+  display: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+  border: 1px solid var(--em-border);
+}
+
+@media (min-width: 1280px) {
+  .em-brand__tag {
+    display: inline-block;
+  }
+}
+
+/* Center Pill Tabs */
+.em-nav-pills {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 9999px;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+}
+
+@media (min-width: 768px) {
+  .em-nav-pills {
+    display: flex;
+  }
+}
+
+.em-nav-pill {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  min-height: 28px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-muted);
-  color: var(--text-secondary);
-  font-size: 10.5px;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--em-text-muted);
+  border: 1px solid transparent;
+  text-decoration: none;
+  transition: all 150ms ease;
+}
+
+.em-nav-pill:hover {
+  color: var(--em-text);
+}
+
+.em-nav-pill.is-active {
+  font-weight: 600;
+  background: var(--em-surface);
+  color: var(--em-text);
+  border-color: var(--em-border);
+  box-shadow: var(--em-shadow-xs);
+}
+
+[data-theme="dark"] .em-nav-pill.is-active {
+  background: #1C1C21;
+  border-color: #2E2E36;
+}
+
+.em-nav-badge {
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: .04em;
+  line-height: 1.4;
 }
 
-.main-content {
-  margin-left: 236px;
-  width: calc(100% - 236px);
-  min-height: calc(100vh - 54px);
-  padding: 28px 30px 48px;
-  box-sizing: border-box;
-  transition: margin-left .22s cubic-bezier(.16,1,.3,1), width .22s cubic-bezier(.16,1,.3,1);
+.em-nav-badge--rose {
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
 }
 
-.content-collapsed {
-  margin-left: 72px;
-  width: calc(100% - 72px);
+.em-nav-badge--emerald {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
 }
 
-.main-content__inner {
-  width: 100%;
-  max-width: 1580px;
-  margin: 0 auto;
+.em-nav-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--em-accent-emerald);
 }
 
-.mobile-topbar {
+/* Right Actions */
+.em-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.em-action-icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.em-search-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+  border: 1px solid var(--em-border);
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.em-search-btn:hover {
+  background: var(--em-surface-hover);
+  color: var(--em-text);
+}
+
+.em-search-btn__label,
+.em-kbd {
   display: none;
 }
 
-@keyframes orbit-pulse {
-  0% { transform: scale(.75); opacity: 0; }
-  35% { opacity: .65; }
-  100% { transform: scale(1.45); opacity: 0; }
-}
-
-@media (max-width: 1180px) {
-  .app-sidebar,
-  .command-rail { width: 220px; }
-  .workspace-topbar,
-  .main-content { margin-left: 220px; }
-  .main-content { width: calc(100% - 220px); padding: 24px 22px 40px; }
-  .sidebar-collapsed { width: 72px; }
-  .topbar-collapsed,
-  .content-collapsed { margin-left: 72px; }
-  .content-collapsed { width: calc(100% - 72px); }
-}
-
-@media (max-width: 1024px) {
-  .app-sidebar,
-  .command-rail,
-  .workspace-topbar {
-    display: none !important;
+@media (min-width: 640px) {
+  .em-search-btn__label {
+    display: inline;
   }
-
-  .mobile-topbar {
-    position: sticky;
-    top: 0;
-    z-index: 60;
-    min-height: 58px;
-    padding: 10px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    background: rgba(255,255,255,.96);
-    border-bottom: 1px solid var(--border);
-    box-shadow: 0 4px 14px rgba(15,31,53,.05);
-    backdrop-filter: blur(10px);
-  }
-
-  [data-theme="dark"] .mobile-topbar {
-    background: rgba(15,26,43,.96);
-  }
-
-  .brand-mobile {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-  }
-
-  .brand-mobile-core {
-    width: 31px;
-    height: 31px;
-    border-radius: 10px;
-    border: 1px solid #BDD0F4;
-    background: radial-gradient(circle, #2563EB 0 25%, rgba(37,99,235,.10) 100%);
-  }
-
-  .brand-mobile-title {
-    color: var(--text-primary);
-    font-size: 13px;
-    font-weight: 760;
-  }
-
-  .brand-mobile-subtitle {
-    color: var(--text-muted);
-    font-size: 10.5px;
-  }
-
-  .mobile-topbar-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .mobile-menu-btn {
-    width: 38px;
-    height: 38px;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--text-primary);
-  }
-
-  .main-content,
-  .content-collapsed {
-    margin-left: 0 !important;
-    width: 100% !important;
-    padding: 20px 16px 36px;
+  .em-kbd {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 600;
+    font-family: var(--em-font-sans);
+    background: var(--em-surface);
+    color: var(--em-text-muted);
+    border: 1px solid var(--em-border);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .rail-brand__pulse { animation: none; }
-  .sidebar-item,
-  .rail-item,
-  .app-sidebar,
-  .workspace-topbar,
-  .main-content { transition: none !important; }
-}
-</style>
-
-<style>
-/* Global Portal Tooltip Styling */
-.sidebar-portal-tooltip {
-  position: fixed;
-  transform: translateY(-50%);
-  pointer-events: none;
-  background: #0F1F35;
-  color: #FFFFFF;
-  padding: 6px 12px;
-  border-radius: 8px;
-  white-space: nowrap;
-  border: 1px solid #D2E0EB;
-  box-shadow: 0 10px 28px rgba(57, 88, 119, 0.14);
-  z-index: 99999;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  animation: tooltip-fade-in 0.15s ease-out;
-}
-
-[data-theme="dark"] .sidebar-portal-tooltip {
-  background: #0B132B;
-  border: 1px solid rgba(125, 211, 252, 0.25);
-  color: #F8FAFC;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
-}
-
-.sidebar-portal-tooltip::before {
-  content: "";
-  position: absolute;
-  right: 100%;
-  top: 50%;
-  transform: translateY(-50%);
-  border-width: 5px;
-  border-style: solid;
-  border-color: transparent #FFFFFF transparent transparent;
-}
-
-[data-theme="dark"] .sidebar-portal-tooltip::before {
-  border-color: transparent #0B132B transparent transparent;
-}
-
-.sidebar-portal-tooltip .tooltip-title {
+.em-scan-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 12px;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.3;
+  background: var(--em-cta-bg);
+  color: var(--em-cta-text);
+  border: 1px solid transparent;
+  cursor: pointer;
+  box-shadow: var(--em-shadow-xs);
+  transition: background-color 150ms ease, opacity 150ms ease;
 }
 
-.sidebar-portal-tooltip .tooltip-hint {
-  font-size: 10.5px;
-  color: #94A3B8;
-  line-height: 1.2;
+.em-scan-btn:hover:not(:disabled) {
+  background: var(--em-cta-hover);
 }
 
-@keyframes tooltip-fade-in {
-  from { opacity: 0; transform: translateY(-50%) translateX(-4px); }
-  to { opacity: 1; transform: translateY(-50%) translateX(0); }
+.em-scan-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.em-spin {
+  animation: em-spin-kf 0.9s linear infinite;
+}
+
+@keyframes em-spin-kf {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Mobile Strip */
+.em-mobile-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 10px;
+  overflow-x: auto;
+}
+
+@media (min-width: 768px) {
+  .em-mobile-nav {
+    display: none;
+  }
+}
+
+/* Main Workspace */
+.em-main {
+  flex: 1;
+  width: 100%;
+  max-width: var(--em-container-max);
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+
+@media (min-width: 640px) {
+  .em-main {
+    padding: 24px;
+  }
+}
+
+.em-main__inner {
+  width: 100%;
 }
 </style>

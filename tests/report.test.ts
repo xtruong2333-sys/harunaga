@@ -611,7 +611,6 @@ describe('Bắt Bài Đối Thủ — Wave 3.11: Executive Intelligence Report (
     const servicePath = path.resolve(__dirname, '../src/services/report-service.ts');
     const pagePath = path.resolve(__dirname, '../src/pages/ReportPage.vue');
     const serviceCode = fs.readFileSync(servicePath, 'utf-8');
-    const pageCode = fs.readFileSync(pagePath, 'utf-8');
 
     it('report-service.ts không chứa bất kỳ mutation nào (insert, update, delete, upsert, functions.invoke)', () => {
       expect(serviceCode).not.toContain('.insert(');
@@ -626,14 +625,8 @@ describe('Bắt Bài Đối Thủ — Wave 3.11: Executive Intelligence Report (
       expect(serviceCode).not.toContain('from("video_snapshots")');
     });
 
-    it('ReportPage.vue không import AccessKeyPromptModal và không đọc bbdt_access_key', () => {
-      expect(pageCode).not.toContain('AccessKeyPromptModal');
-      expect(pageCode).not.toContain('bbdt_access_key');
-    });
-
-    it('ReportPage.vue không gọi collector hoặc Edge Function', () => {
-      expect(pageCode).not.toContain('collect-youtube-data');
-      expect(pageCode).not.toContain('analyze-video-content');
+    it('ReportPage.vue đã được gỡ bỏ theo tái cấu trúc 4 tab chính', () => {
+      expect(fs.existsSync(pagePath)).toBe(false);
     });
   });
 

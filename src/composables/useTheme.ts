@@ -5,7 +5,7 @@ export type Theme = 'dark' | 'light';
 export const THEME_STORAGE_KEY = 'bbdt_theme';
 
 function getInitialTheme(): Theme {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === 'light' || stored === 'dark') {
@@ -14,7 +14,7 @@ function getInitialTheme(): Theme {
   } catch {
     // localStorage might be unavailable or throw in strict environments
   }
-  return 'light';
+  return 'dark';
 }
 
 // Global reactive state shared across all components
@@ -23,6 +23,11 @@ const currentTheme = ref<Theme>(getInitialTheme());
 function applyThemeToDom(theme: Theme): void {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    const meta = document.querySelector('meta[name="color-scheme"]');
+    if (meta) {
+      meta.setAttribute('content', theme);
+    }
   }
 }
 

@@ -116,11 +116,14 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
 
   // 3. Route và Navigation
   describe('3. Route và Navigation', () => {
-    it('route /tro-ly-noi-dung tồn tại trong hệ thống router', () => {
+    it('route /tro-ly-noi-dung chuyển hướng an toàn về workspace /san-video', () => {
       const route = router.getRoutes().find(r => r.path === '/tro-ly-noi-dung');
       expect(route).toBeDefined();
-      expect(route?.name).toBe('AiContentAssistant');
-      expect(route?.meta?.title).toBe('Trợ Lý Nội Dung AI — Bắt Bài Đối Thủ');
+      expect(route?.redirect).toBe('/san-video');
+
+      const mainRoute = router.getRoutes().find(r => r.path === '/san-video');
+      expect(mainRoute).toBeDefined();
+      expect(mainRoute?.name).toBe('SanVideo');
     });
   });
 

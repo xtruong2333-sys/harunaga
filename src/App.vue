@@ -1,8 +1,4 @@
 <template>
-  <AppIntro
-    v-if="showIntro"
-    @enter="handleEnterDashboard"
-  />
   <AppLayout>
     <router-view v-slot="{ Component }">
       <transition name="page-fade" mode="out-in">
@@ -10,17 +6,10 @@
       </transition>
     </router-view>
   </AppLayout>
+  <ToastHost />
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
 import AppLayout from '@/layouts/AppLayout.vue';
-import AppIntro from '@/components/motion/AppIntro.vue';
-
-const showIntro = ref(true);
-
-function handleEnterDashboard() {
-  showIntro.value = false;
-}
+import ToastHost from '@/components/ui/ToastHost.vue';
 </script>
-

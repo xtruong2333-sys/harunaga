@@ -1,115 +1,406 @@
 <template>
-  <div class="production-page">
+  <div class="pr-page">
     <!-- 1. Page Header -->
-    <PageHeader
-      kicker="TRUNG TÂM ĐIỀU PHỐI SẢN XUẤT"
-      title="Tiến Độ Sản Xuất"
-      description="Theo dõi ý tưởng từ video nguồn đến khi nội dung được xuất bản."
-      badge="Dữ liệu quy trình thực tế"
-      badge-tone="neutral"
-    >
-      <template #actions>
+    <div class="pr-header">
+      <div>
+        <h1 class="pr-title font-display">Tiến Độ Sản Xuất</h1>
+        <p class="pr-desc">
+          Theo dõi ý tưởng từ video đối thủ qua từng giai đoạn đến khi xuất bản hoàn chỉnh.
+        </p>
+      </div>
+
+      <div class="pr-header-actions">
         <button
           type="button"
-          class="btn btn-secondary btn-sm"
-          :disabled="interactionsLocked"
+          class="pr-btn pr-btn--secondary"
           title="Tải lại danh sách tiến độ"
+          :disabled="interactionsLocked"
           @click="loadItems"
         >
-          <AppIcon name="refresh" :size="14" :class="{ 'spin-anim': loading }" />
+          <svg :class="{ 'em-spin': loading }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
           <span>{{ loading ? 'Đang tải...' : 'Làm mới' }}</span>
         </button>
-      </template>
-    </PageHeader>
+      </div>
+    </div>
 
-    <!-- 2. Summary Rail -->
-    <ProductionSummaryRail :stats="stats" />
+    <!-- 2. 4 KPI Cards -->
+    <section class="pr-kpi-grid tabular-nums">
+      <div class="pr-kpi-card">
+        <div class="pr-kpi-label">Đang triển khai</div>
+        <div class="pr-kpi-val font-display">{{ stats.activeCount }}</div>
+        <div class="pr-kpi-sub">Từ Ý tưởng đến Đang chỉnh sửa</div>
+      </div>
+      <div class="pr-kpi-card">
+        <div class="pr-kpi-label">Ý tưởng mới</div>
+        <div class="pr-kpi-val font-display pr-text-blue">{{ stats.ideaCount }}</div>
+        <div class="pr-kpi-sub">Chờ nghiên cứu & kịch bản</div>
+      </div>
+      <div class="pr-kpi-card">
+        <div class="pr-kpi-label">Đang sản xuất / dựng</div>
+        <div class="pr-kpi-val font-display pr-text-amber">{{ stats.inProductionCount }}</div>
+        <div class="pr-kpi-sub">Quay phim & hậu kỳ</div>
+      </div>
+      <div class="pr-kpi-card">
+        <div class="pr-kpi-label">Đã xuất bản</div>
+        <div class="pr-kpi-val font-display pr-text-emerald">{{ stats.publishedCount }}</div>
+        <div class="pr-kpi-sub">Tổng đang hoạt động: {{ nonArchivedCount }}</div>
+      </div>
+    </section>
 
-    <!-- 3. Toolbar: Search, Filters, Sorters, View Mode Switcher -->
-    <ProductionToolbar
-      :filter-state="filterState"
-      :view-mode="viewMode"
-      :non-archived-count="nonArchivedCount"
-      :status-counts="statusCounts"
-      @update:search-query="filterState.searchQuery = $event"
-      @update:status="filterState.status = $event as any"
-      @update:priority="filterState.priority = $event as any"
-      @update:sort-by="filterState.sortBy = $event as any"
-      @update:view-mode="setViewMode"
-      @reset="resetFilters"
-    />
-
-    <!-- 4. Main Content Area -->
-    <main class="production-main-stage">
-      <!-- A. Loading Skeleton -->
-      <div v-if="loading && items.length === 0" class="production-skeleton-view" aria-label="Đang tải dữ liệu...">
-        <div class="skeleton-summary-strip">
-          <div v-for="n in 4" :key="n" class="skeleton-card skeleton-box"></div>
+    <!-- 3. Filter & View Mode Toolbar -->
+    <section class="pr-toolbar">
+      <div class="pr-toolbar-left">
+        <div class="pr-search-wrap">
+          <svg class="pr-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input
+            v-model="filterState.searchQuery"
+            type="search"
+            class="pr-search-input"
+            placeholder="Tìm tiêu đề, kênh nguồn, ghi chú..."
+            aria-label="Tìm mục sản xuất"
+          />
         </div>
-        <div class="skeleton-board-row">
-          <div v-for="n in 4" :key="n" class="skeleton-col skeleton-box"></div>
+
+        <select v-model="filterState.status" class="pr-select" aria-label="Lọc trạng thái">
+          <option value="all">Trạng thái: Đang hoạt động ({{ nonArchivedCount }})</option>
+          <option v-for="st in ALL_STATUS_OPTIONS" :key="st" :value="st">
+            {{ STATUS_LABELS[st] }} ({{ statusCounts[st] }})
+          </option>
+        </select>
+
+        <select v-model="filterState.priority" class="pr-select" aria-label="Lọc ưu tiên">
+          <option value="all">Ưu tiên: Tất cả</option>
+          <option value="high">Cao</option>
+          <option value="normal">Bình thường</option>
+          <option value="low">Thấp</option>
+        </select>
+
+        <select v-model="filterState.sortBy" class="pr-select" aria-label="Sắp xếp">
+          <option value="updated_desc">Sắp xếp: Cập nhật gần nhất</option>
+          <option value="created_desc">Sắp xếp: Mới tạo nhất</option>
+          <option value="priority_desc">Sắp xếp: Ưu tiên cao nhất</option>
+        </select>
+
+        <button
+          v-if="hasActiveFilters"
+          type="button"
+          class="pr-clear-btn"
+          @click="resetFilters"
+        >
+          Đặt lại
+        </button>
+      </div>
+
+      <div class="pr-view-switch" role="group" aria-label="Chế độ hiển thị">
+        <button
+          type="button"
+          class="pr-view-btn"
+          :class="{ 'is-active': viewMode === 'board' }"
+          title="Bảng quy trình (Kanban)"
+          @click="setViewMode('board')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+          </svg>
+          <span>Kanban</span>
+        </button>
+        <button
+          type="button"
+          class="pr-view-btn"
+          :class="{ 'is-active': viewMode === 'list' }"
+          title="Danh sách (Bảng)"
+          @click="setViewMode('list')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+          </svg>
+          <span>Danh sách</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. Main Content -->
+    <main class="pr-stage">
+      <!-- Skeleton -->
+      <div v-if="loading && items.length === 0" class="pr-kanban-scroll">
+        <div class="pr-kanban-track">
+          <div v-for="n in 4" :key="n" class="pr-skel-col skeleton-shimmer"></div>
         </div>
       </div>
 
-      <!-- B. Query Error State -->
-      <ErrorState
-        v-else-if="error && items.length === 0"
-        title="Không thể tải Tiến Độ Sản Xuất"
-        :message="error"
-        retry-text="Thử lại"
-        :show-retry="true"
-        @retry="loadItems"
-      />
+      <!-- Error -->
+      <div v-else-if="error && items.length === 0" class="pr-empty-card">
+        <div class="pr-error-title">Không thể tải Tiến Độ Sản Xuất</div>
+        <div class="pr-empty-desc">{{ error }}</div>
+        <button type="button" class="pr-btn pr-btn--primary" @click="loadItems">Thử lại</button>
+      </div>
 
-      <!-- C. Real Empty State (Dataset is empty) -->
-      <EmptyState
-        v-else-if="items.length === 0"
-        title="Chưa có nội dung nào trong Tiến Độ Sản Xuất"
-        description="Thêm video đối thủ từ Trợ Lý Nội Dung AI hoặc Video Tiềm Năng để bắt đầu quy trình sáng tạo độc lập."
-        action-text="Xem Video Tiềm Năng"
-        @action="navigateToOpportunities"
-      />
+      <!-- Empty Dataset -->
+      <div v-else-if="items.length === 0" class="pr-empty-card">
+        <div class="pr-empty-title">Chưa có nội dung nào trong Tiến Độ Sản Xuất</div>
+        <div class="pr-empty-desc">
+          Bấm nút "+ Sản xuất" trên thẻ video ở trang Săn Video hoặc đẩy trực tiếp từ Trợ Lý AI để bắt đầu quy trình.
+        </div>
+        <router-link to="/san-video" class="pr-btn pr-btn--primary">
+          Đi tới Săn Video
+        </router-link>
+      </div>
 
-      <!-- D. Filter Mismatch Empty State -->
-      <EmptyState
-        v-else-if="filteredItems.length === 0"
-        title="Không tìm thấy mục phù hợp với bộ lọc"
-        description="Không có nội dung nào khớp với tiêu chí tìm kiếm hoặc trạng thái đã chọn."
-        action-text="Đặt lại bộ lọc"
-        @action="resetFilters"
-      />
+      <!-- Filter Mismatch -->
+      <div v-else-if="filteredItems.length === 0" class="pr-empty-card">
+        <div class="pr-empty-title">Không tìm thấy mục phù hợp với bộ lọc</div>
+        <div class="pr-empty-desc">Thử xóa từ khóa tìm kiếm hoặc đặt lại trạng thái lọc.</div>
+        <button type="button" class="pr-btn pr-btn--secondary" @click="resetFilters">
+          Đặt lại bộ lọc
+        </button>
+      </div>
 
-      <!-- E. Active Board View -->
-      <ProductionBoard
-        v-else-if="viewMode === 'board'"
-        :items="filteredItems"
-        :selected-status="filterState.status"
-        :busy-item-ids="busyItemIds"
-        :any-mutation-busy="interactionsLocked"
-        :interactions-locked="interactionsLocked"
-        @change-status="handleChangeStatus"
-        @edit="openEditModal"
-        @archive="handleArchive"
-        @restore="handleRestore"
-        @delete="openDeleteModal"
-      />
+      <!-- VIEW 1: KANBAN BOARD (Smooth horizontal scroll) -->
+      <div v-else-if="viewMode === 'board'" class="pr-kanban-scroll">
+        <div class="pr-kanban-track">
+          <section
+            v-for="col in visibleColumns"
+            :key="col.status"
+            class="pr-col"
+          >
+            <header class="pr-col__head">
+              <div class="pr-col__title-wrap">
+                <span class="pr-col__dot" :style="{ background: col.dot }"></span>
+                <h2 class="pr-col__title">{{ STATUS_LABELS[col.status] }}</h2>
+              </div>
+              <span class="pr-col__count tabular-nums">{{ groupedByStatus[col.status].length }}</span>
+            </header>
 
-      <!-- F. Active List View -->
-      <ProductionList
-        v-else
-        :items="filteredItems"
-        :busy-item-ids="busyItemIds"
-        :any-mutation-busy="interactionsLocked"
-        :interactions-locked="interactionsLocked"
-        @change-status="handleChangeStatus"
-        @edit="openEditModal"
-        @archive="handleArchive"
-        @restore="handleRestore"
-        @delete="openDeleteModal"
-      />
+            <div class="pr-col__body">
+              <div
+                v-if="groupedByStatus[col.status].length === 0"
+                class="pr-col__empty"
+              >
+                Chưa có thẻ nào
+              </div>
+
+              <article
+                v-for="card in groupedByStatus[col.status]"
+                :key="card.id"
+                class="pr-card"
+                :class="{ 'is-busy': busyItemIds.has(card.id) }"
+              >
+                <!-- Optional 16:9 Source Thumbnail -->
+                <div
+                  v-if="card.sourceVideo?.thumbnailUrl"
+                  class="pr-card__thumb-wrap"
+                  @click="openSourceVideo(card)"
+                >
+                  <img
+                    :src="card.sourceVideo.thumbnailUrl"
+                    :alt="getDisplayTitle(card)"
+                    loading="lazy"
+                    class="pr-card__thumb"
+                  />
+                </div>
+
+                <!-- Priority & Source Channel -->
+                <div class="pr-card__top">
+                  <span class="pr-prio-badge" :class="`is-${card.priority}`">
+                    {{ PRIORITY_LABELS[card.priority] }}
+                  </span>
+                  <span class="pr-card__source">
+                    {{ card.sourceVideo?.channelName || (card.sourceVideoId ? 'Video nguồn không còn trong hệ thống.' : 'Ý tưởng tự lên') }}
+                  </span>
+                </div>
+
+                <!-- Title & Notes -->
+                <h3 class="pr-card__title">{{ getDisplayTitle(card) }}</h3>
+                <p v-if="card.notes" class="pr-card__notes">{{ card.notes }}</p>
+
+                <!-- Stage Switcher Select -->
+                <div class="pr-card__stage-row">
+                  <select
+                    :value="card.status"
+                    class="pr-stage-select"
+                    :disabled="interactionsLocked"
+                    aria-label="Đổi giai đoạn"
+                    @change="onSelectStatus(card.id, $event)"
+                  >
+                    <option v-for="st in ACTIVE_WORKFLOW_STATUSES" :key="st" :value="st">
+                      {{ STATUS_LABELS[st] }}
+                    </option>
+                    <option v-if="card.status === 'archived'" value="archived">
+                      {{ STATUS_LABELS.archived }}
+                    </option>
+                  </select>
+                </div>
+
+                <!-- Quick Actions -->
+                <div class="pr-card__footer">
+                  <span class="pr-card__time tabular-nums">{{ formatRelativeTime(card.updatedAt) }}</span>
+                  <div class="pr-card__actions">
+                    <button
+                      type="button"
+                      class="pr-icon-btn"
+                      title="Chỉnh sửa"
+                      :disabled="interactionsLocked"
+                      @click="openEditModal(card)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                      </svg>
+                    </button>
+
+                    <button
+                      v-if="card.sourceVideo?.id"
+                      type="button"
+                      class="pr-icon-btn"
+                      title="Xem video nguồn"
+                      @click="openSourceVideo(card)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    </button>
+
+                    <button
+                      v-if="card.status !== 'archived'"
+                      type="button"
+                      class="pr-icon-btn"
+                      title="Lưu trữ"
+                      :disabled="interactionsLocked"
+                      @click="handleArchive(card.id)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                      </svg>
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      class="pr-icon-btn pr-icon-btn--emerald"
+                      title="Khôi phục về Ý tưởng"
+                      :disabled="interactionsLocked"
+                      @click="handleRestore(card.id)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                      </svg>
+                    </button>
+
+                    <button
+                      type="button"
+                      class="pr-icon-btn pr-icon-btn--danger"
+                      title="Xóa"
+                      :disabled="interactionsLocked"
+                      @click="openDeleteModal(card)"
+                    >
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- VIEW 2: LIST TABLE -->
+      <div v-else class="pr-table-card">
+        <div class="pr-table-scroll">
+          <table class="pr-table tabular-nums">
+            <thead>
+              <tr>
+                <th>Nội dung & Kênh nguồn</th>
+                <th>Giai đoạn</th>
+                <th>Ưu tiên</th>
+                <th class="text-right">Cập nhật</th>
+                <th class="text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in filteredItems" :key="item.id">
+                <td class="pr-table-main-cell">
+                  <div class="pr-table-item-wrap">
+                    <img
+                      v-if="item.sourceVideo?.thumbnailUrl"
+                      :src="item.sourceVideo.thumbnailUrl"
+                      :alt="getDisplayTitle(item)"
+                      class="pr-table-thumb"
+                      @click="openSourceVideo(item)"
+                    />
+                    <div class="pr-table-meta">
+                      <div class="pr-table-title">{{ getDisplayTitle(item) }}</div>
+                      <div class="pr-table-sub">
+                        {{ item.sourceVideo?.channelName || (item.sourceVideoId ? 'Video nguồn không còn trong hệ thống.' : 'Ý tưởng tự lên') }}
+                        <template v-if="item.notes"> • {{ item.notes.slice(0, 75) }}{{ item.notes.length > 75 ? '...' : '' }}</template>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td>
+                  <select
+                    :value="item.status"
+                    class="pr-stage-select pr-stage-select--sm"
+                    :disabled="interactionsLocked"
+                    @change="onSelectStatus(item.id, $event)"
+                  >
+                    <option v-for="st in ACTIVE_WORKFLOW_STATUSES" :key="st" :value="st">
+                      {{ STATUS_LABELS[st] }}
+                    </option>
+                    <option v-if="item.status === 'archived'" value="archived">
+                      {{ STATUS_LABELS.archived }}
+                    </option>
+                  </select>
+                </td>
+                <td>
+                  <span class="pr-prio-badge" :class="`is-${item.priority}`">
+                    {{ PRIORITY_LABELS[item.priority] }}
+                  </span>
+                </td>
+                <td class="text-right pr-muted">{{ formatRelativeTime(item.updatedAt) }}</td>
+                <td class="text-right pr-table-actions">
+                  <button type="button" class="pr-tbtn" :disabled="interactionsLocked" @click="openEditModal(item)">
+                    Sửa
+                  </button>
+                  <button
+                    v-if="item.status !== 'archived'"
+                    type="button"
+                    class="pr-tbtn"
+                    :disabled="interactionsLocked"
+                    @click="handleArchive(item.id)"
+                  >
+                    Lưu trữ
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="pr-tbtn pr-tbtn--emerald"
+                    :disabled="interactionsLocked"
+                    @click="handleRestore(item.id)"
+                  >
+                    Khôi phục
+                  </button>
+                  <button
+                    type="button"
+                    class="pr-tbtn pr-tbtn--danger"
+                    :disabled="interactionsLocked"
+                    @click="openDeleteModal(item)"
+                  >
+                    Xóa
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </main>
 
-    <!-- 5. Edit Modal -->
+    <!-- Modals (100% logic gốc) -->
     <ProductionEditModal
       v-model="showEditModal"
       :item="editingItem"
@@ -118,7 +409,6 @@
       @save="handleSaveEdit"
     />
 
-    <!-- 6. Delete Confirmation Modal -->
     <ProductionDeleteModal
       v-model="showDeleteModal"
       :item="deletingItem"
@@ -126,43 +416,23 @@
       @confirm="handleConfirmDelete"
     />
 
-    <!-- 7. Access Key Prompt Modal -->
     <AccessKeyPromptModal
       :model-value="showAccessKeyModal"
       :initial-error="accessKeyError"
       @update:model-value="handleAccessModalChange"
       @confirmed="onAccessKeyConfirmed"
     />
-
-    <!-- 8. Unified Toast Banner -->
-    <div
-      v-if="toast"
-      class="production-toast-banner"
-      :class="`toast-${toast.type}`"
-      role="status"
-      aria-live="polite"
-    >
-      <AppIcon :name="toast.type === 'success' ? 'check' : 'alert'" :size="16" />
-      <span>{{ toast.message }}</span>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import PageHeader from '@/components/ui/PageHeader.vue';
-import ErrorState from '@/components/ui/ErrorState.vue';
-import EmptyState from '@/components/ui/EmptyState.vue';
-import AppIcon from '@/components/ui/AppIcon.vue';
 import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
-import ProductionSummaryRail from '@/components/production/ProductionSummaryRail.vue';
-import ProductionToolbar from '@/components/production/ProductionToolbar.vue';
-import ProductionBoard from '@/components/production/ProductionBoard.vue';
-import ProductionList from '@/components/production/ProductionList.vue';
 import ProductionEditModal from '@/components/production/ProductionEditModal.vue';
 import ProductionDeleteModal from '@/components/production/ProductionDeleteModal.vue';
-
+import { useToast } from '@/composables/useToast';
+import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
 import {
   productionService,
   getStoredAccessKey,
@@ -176,20 +446,41 @@ import type {
   ProductionViewMode,
   ProductionUpdateInput,
 } from '@/types/production';
-import { STATUS_LABELS, PRODUCTION_VIEW_MODE_STORAGE_KEY } from '@/types/production';
+import {
+  ACTIVE_WORKFLOW_STATUSES,
+  STATUS_LABELS,
+  PRIORITY_LABELS,
+  PRODUCTION_VIEW_MODE_STORAGE_KEY,
+} from '@/types/production';
+
+const ALL_STATUS_OPTIONS: ProductionStatus[] = [...ACTIVE_WORKFLOW_STATUSES, 'archived'];
+
+const KANBAN_COLUMN_DEFS: Array<{ status: ProductionStatus; dot: string }> = [
+  { status: 'idea', dot: '#3B82F6' },
+  { status: 'research', dot: '#06B6D4' },
+  { status: 'script', dot: '#8B5CF6' },
+  { status: 'thumbnail', dot: '#EC4899' },
+  { status: 'production', dot: '#F59E0B' },
+  { status: 'editing', dot: '#F97316' },
+  { status: 'published', dot: '#10B981' },
+  { status: 'archived', dot: '#71717A' },
+];
 
 const router = useRouter();
+const { showToast } = useToast();
+const { refreshWorkspaceBadges } = useWorkspaceBadges();
 
-// State
 const items = ref<ProductionItem[]>([]);
 const loading = ref(false);
 const error = ref<string | null>(null);
-
-// Per-item busy tracking & mutation guard
 const busyItemIds = ref<Set<string>>(new Set());
 const isAnyMutationBusy = computed(() => busyItemIds.value.size > 0);
 
-// Unified interactions locking state
+const showAccessKeyModal = ref(false);
+const accessKeyError = ref<string | null>(null);
+let pendingAction: ((key: string) => Promise<void>) | null = null;
+let loadRequestId = 0;
+
 const interactionsLocked = computed(() => {
   return (
     loading.value ||
@@ -199,40 +490,36 @@ const interactionsLocked = computed(() => {
   );
 });
 
-// Load request ID to protect against async race conditions
-let loadRequestId = 0;
-
-// View Mode with localStorage persistence
 function getSafeViewMode(): ProductionViewMode {
   try {
     const saved = localStorage.getItem(PRODUCTION_VIEW_MODE_STORAGE_KEY);
-    if (saved === 'board' || saved === 'list') {
-      return saved;
-    }
-  } catch (e) {
-    console.warn('Cannot read view mode from localStorage:', e);
-  }
+    if (saved === 'board' || saved === 'list') return saved;
+  } catch {}
   return 'board';
 }
 
 const viewMode = ref<ProductionViewMode>(getSafeViewMode());
 
 function setViewMode(mode: ProductionViewMode) {
-  const safeMode: ProductionViewMode = mode === 'list' ? 'list' : 'board';
-  viewMode.value = safeMode;
+  viewMode.value = mode;
   try {
-    localStorage.setItem(PRODUCTION_VIEW_MODE_STORAGE_KEY, safeMode);
-  } catch (e) {
-    console.warn('Cannot write view mode to localStorage:', e);
-  }
+    localStorage.setItem(PRODUCTION_VIEW_MODE_STORAGE_KEY, mode);
+  } catch {}
 }
 
-// Filter and sort state
 const filterState = ref<ProductionFilterState>({
   status: 'all',
   priority: 'all',
   searchQuery: '',
   sortBy: 'updated_desc',
+});
+
+const hasActiveFilters = computed(() => {
+  return (
+    filterState.value.status !== 'all' ||
+    filterState.value.priority !== 'all' ||
+    filterState.value.searchQuery.trim().length > 0
+  );
 });
 
 function resetFilters() {
@@ -244,14 +531,8 @@ function resetFilters() {
   };
 }
 
-// Computed stats and counts
-const stats = computed(() => {
-  return productionService.computeSummaryStats(items.value);
-});
-
-const nonArchivedCount = computed(() => {
-  return items.value.filter(i => i.status !== 'archived').length;
-});
+const stats = computed(() => productionService.computeSummaryStats(items.value));
+const nonArchivedCount = computed(() => items.value.filter((i) => i.status !== 'archived').length);
 
 const statusCounts = computed(() => {
   const map: Record<ProductionStatus, number> = {
@@ -265,34 +546,41 @@ const statusCounts = computed(() => {
     archived: 0,
   };
   for (const item of items.value) {
-    if (map[item.status] !== undefined) {
-      map[item.status]++;
-    }
+    if (map[item.status] !== undefined) map[item.status]++;
   }
   return map;
 });
 
-const filteredItems = computed(() => {
-  return productionService.filterAndSortItems(items.value, filterState.value);
+const filteredItems = computed(() =>
+  productionService.filterAndSortItems(items.value, filterState.value)
+);
+
+const visibleColumns = computed(() => {
+  if (filterState.value.status === 'archived') {
+    return KANBAN_COLUMN_DEFS.filter((c) => c.status === 'archived');
+  }
+  if (filterState.value.status !== 'all') {
+    return KANBAN_COLUMN_DEFS.filter((c) => c.status === filterState.value.status);
+  }
+  return KANBAN_COLUMN_DEFS.filter((c) => c.status !== 'archived');
 });
 
-// Toast notification state
-type ToastType = 'success' | 'error';
-const toast = ref<{ message: string; type: ToastType } | null>(null);
-let toastTimeout: any = null;
-
-function showToast(message: string, type: ToastType = 'success') {
-  if (toastTimeout) clearTimeout(toastTimeout);
-  toast.value = { message, type };
-  toastTimeout = setTimeout(() => {
-    toast.value = null;
-  }, 2800);
-}
-
-// Access key modal state & hardened pending action
-const showAccessKeyModal = ref(false);
-const accessKeyError = ref<string | null>(null);
-let pendingAction: ((key: string) => Promise<void>) | null = null;
+const groupedByStatus = computed(() => {
+  const groups: Record<ProductionStatus, ProductionItem[]> = {
+    idea: [],
+    research: [],
+    script: [],
+    thumbnail: [],
+    production: [],
+    editing: [],
+    published: [],
+    archived: [],
+  };
+  for (const item of filteredItems.value) {
+    if (groups[item.status]) groups[item.status].push(item);
+  }
+  return groups;
+});
 
 function handleAccessModalChange(isOpen: boolean) {
   showAccessKeyModal.value = isOpen;
@@ -307,28 +595,25 @@ async function executeWithAccessKey(
   itemIdsToBusy?: string[],
   onNonAuthError?: (err: Error) => void
 ) {
-  // Prevent duplicate execution if loading, mutation busy, or modal already has pending action
   if (
     loading.value ||
     isAnyMutationBusy.value ||
     (showAccessKeyModal.value && pendingAction !== null)
-  ) return;
+  ) {
+    return;
+  }
 
-  // Invalidate any pending load requests so a late refresh response does NOT overwrite mutation result
   ++loadRequestId;
-
-  // Mark items as busy
-  itemIdsToBusy?.forEach(id => busyItemIds.value.add(id));
+  itemIdsToBusy?.forEach((id) => busyItemIds.value.add(id));
 
   const key = getStoredAccessKey();
   if (!key) {
-    pendingAction = async (_k: string) => {
+    pendingAction = async () => {
       await executeWithAccessKey(action, itemIdsToBusy, onNonAuthError);
     };
     accessKeyError.value = null;
     showAccessKeyModal.value = true;
-    // Release busy flag while waiting for user interaction in modal
-    itemIdsToBusy?.forEach(id => busyItemIds.value.delete(id));
+    itemIdsToBusy?.forEach((id) => busyItemIds.value.delete(id));
     return;
   }
 
@@ -337,19 +622,17 @@ async function executeWithAccessKey(
   } catch (err: any) {
     if (err instanceof AccessKeyRequiredError) {
       accessKeyError.value = err.message;
-      pendingAction = async (_k: string) => {
+      pendingAction = async () => {
         await executeWithAccessKey(action, itemIdsToBusy, onNonAuthError);
       };
       showAccessKeyModal.value = true;
+    } else if (onNonAuthError) {
+      onNonAuthError(err);
     } else {
-      if (onNonAuthError) {
-        onNonAuthError(err);
-      } else {
-        showToast(err.message || 'Thao tác không thành công.', 'error');
-      }
+      showToast(err.message || 'Thao tác không thành công.', 'error');
     }
   } finally {
-    itemIdsToBusy?.forEach(id => busyItemIds.value.delete(id));
+    itemIdsToBusy?.forEach((id) => busyItemIds.value.delete(id));
   }
 }
 
@@ -364,74 +647,61 @@ async function onAccessKeyConfirmed(key: string) {
   }
 }
 
-// Fetch items with async race protection
 async function loadItems() {
   if (isAnyMutationBusy.value || showAccessKeyModal.value || pendingAction !== null) return;
   const currentReqId = ++loadRequestId;
   loading.value = true;
   error.value = null;
-
   try {
     const data = await productionService.fetchProductionItems();
-    if (currentReqId !== loadRequestId) return; // Stale fetch response ignored
+    if (currentReqId !== loadRequestId) return;
     items.value = data;
   } catch (err: any) {
     if (currentReqId !== loadRequestId) return;
     error.value = err.message || 'Không thể tải Tiến Độ Sản Xuất.';
   } finally {
-    if (currentReqId === loadRequestId) {
-      loading.value = false;
-    }
+    if (currentReqId === loadRequestId) loading.value = false;
   }
 }
 
-// Action Handlers
+function onSelectStatus(id: string, e: Event) {
+  const val = (e.target as HTMLSelectElement).value as ProductionStatus;
+  handleChangeStatus({ id, status: val });
+}
+
 async function handleChangeStatus({ id, status }: { id: string; status: ProductionStatus }) {
   if (interactionsLocked.value) return;
-  const target = items.value.find(i => i.id === id);
+  const target = items.value.find((i) => i.id === id);
   if (!target || target.status === status) return;
 
-  await executeWithAccessKey(
-    async (key) => {
-      const updated = await productionService.changeProductionStatus(id, status, key);
-      const idx = items.value.findIndex(i => i.id === id);
-      if (idx !== -1) {
-        items.value[idx] = updated;
-      }
-      showToast(`Đã chuyển sang ${STATUS_LABELS[status]}.`, 'success');
-    },
-    [id]
-  );
+  await executeWithAccessKey(async (key) => {
+    const updated = await productionService.changeProductionStatus(id, status, key);
+    const idx = items.value.findIndex((i) => i.id === id);
+    if (idx !== -1) items.value[idx] = updated;
+    showToast(`Đã chuyển sang "${STATUS_LABELS[status]}"`, 'success');
+  }, [id]);
 }
 
 async function handleArchive(id: string) {
   if (interactionsLocked.value) return;
-  await executeWithAccessKey(
-    async (key) => {
-      const updated = await productionService.archiveProductionItem(id, key);
-      const idx = items.value.findIndex(i => i.id === id);
-      if (idx !== -1) {
-        items.value[idx] = updated;
-      }
-      showToast('Đã chuyển mục vào danh sách lưu trữ.', 'success');
-    },
-    [id]
-  );
+  await executeWithAccessKey(async (key) => {
+    const updated = await productionService.archiveProductionItem(id, key);
+    const idx = items.value.findIndex((i) => i.id === id);
+    if (idx !== -1) items.value[idx] = updated;
+    await refreshWorkspaceBadges();
+    showToast('Đã chuyển mục vào lưu trữ.', 'info');
+  }, [id]);
 }
 
 async function handleRestore(id: string) {
   if (interactionsLocked.value) return;
-  await executeWithAccessKey(
-    async (key) => {
-      const updated = await productionService.restoreProductionItem(id, key);
-      const idx = items.value.findIndex(i => i.id === id);
-      if (idx !== -1) {
-        items.value[idx] = updated;
-      }
-      showToast('Đã khôi phục về Ý tưởng.', 'success');
-    },
-    [id]
-  );
+  await executeWithAccessKey(async (key) => {
+    const updated = await productionService.restoreProductionItem(id, key);
+    const idx = items.value.findIndex((i) => i.id === id);
+    if (idx !== -1) items.value[idx] = updated;
+    await refreshWorkspaceBadges();
+    showToast('Đã khôi phục về Ý tưởng.', 'success');
+  }, [id]);
 }
 
 // Edit Modal
@@ -440,9 +710,8 @@ const editingItem = ref<ProductionItem | null>(null);
 const isSavingEdit = ref(false);
 const editModalError = ref<string | null>(null);
 
-const editingItemBusy = computed(() =>
-  !!editingItem.value &&
-  busyItemIds.value.has(editingItem.value.id)
+const editingItemBusy = computed(
+  () => !!editingItem.value && busyItemIds.value.has(editingItem.value.id)
 );
 
 function openEditModal(item: ProductionItem) {
@@ -453,32 +722,24 @@ function openEditModal(item: ProductionItem) {
 }
 
 async function handleSaveEdit(updateInput: ProductionUpdateInput) {
-  if (
-    loading.value ||
-    isAnyMutationBusy.value ||
-    (showAccessKeyModal.value && pendingAction !== null)
-  ) return;
+  if (loading.value || isAnyMutationBusy.value || (showAccessKeyModal.value && pendingAction !== null)) return;
   editModalError.value = null;
   isSavingEdit.value = true;
 
   await executeWithAccessKey(
     async (key) => {
       const updated = await productionService.updateProductionItem(updateInput, key);
-      const idx = items.value.findIndex(i => i.id === updateInput.id);
-      if (idx !== -1) {
-        items.value[idx] = updated;
-      }
+      const idx = items.value.findIndex((i) => i.id === updateInput.id);
+      if (idx !== -1) items.value[idx] = updated;
       showEditModal.value = false;
       editingItem.value = null;
       showToast('Đã lưu thay đổi mục sản xuất.', 'success');
     },
     [updateInput.id],
     (err) => {
-      // Non-auth validation error remains inside modal!
       editModalError.value = err.message || 'Không thể lưu thay đổi.';
     }
   );
-
   isSavingEdit.value = false;
 }
 
@@ -487,9 +748,8 @@ const showDeleteModal = ref(false);
 const deletingItem = ref<ProductionItem | null>(null);
 const isDeleting = ref(false);
 
-const deletingItemBusy = computed(() =>
-  !!deletingItem.value &&
-  busyItemIds.value.has(deletingItem.value.id)
+const deletingItemBusy = computed(
+  () => !!deletingItem.value && busyItemIds.value.has(deletingItem.value.id)
 );
 
 function openDeleteModal(item: ProductionItem) {
@@ -504,135 +764,657 @@ async function handleConfirmDelete() {
     loading.value ||
     isAnyMutationBusy.value ||
     (showAccessKeyModal.value && pendingAction !== null)
-  ) return;
+  ) {
+    return;
+  }
   const id = deletingItem.value.id;
   isDeleting.value = true;
 
-  await executeWithAccessKey(
-    async (key) => {
-      await productionService.deleteProductionItem(id, key);
-      // Remove item only after server succeeds!
-      items.value = items.value.filter(i => i.id !== id);
-      showDeleteModal.value = false;
-      deletingItem.value = null;
-      showToast('Đã xóa mục khỏi Tiến Độ Sản Xuất.', 'success');
-    },
-    [id]
-  );
-
+  await executeWithAccessKey(async (key) => {
+    await productionService.deleteProductionItem(id, key);
+    items.value = items.value.filter((i) => i.id !== id);
+    showDeleteModal.value = false;
+    deletingItem.value = null;
+    await refreshWorkspaceBadges();
+    showToast('Đã xóa mục khỏi Tiến Độ Sản Xuất.', 'info');
+  }, [id]);
   isDeleting.value = false;
 }
 
-function navigateToOpportunities() {
-  router.push('/video-tiem-nang');
+function openSourceVideo(item: ProductionItem) {
+  if (item.sourceVideo?.id) {
+    router.push({ path: '/san-video', query: { video: item.sourceVideo.id, drawer: 'vph' } });
+  }
+}
+
+function getDisplayTitle(item: ProductionItem): string {
+  return item.workingTitle || item.sourceVideo?.title || 'Ý tưởng chưa đặt tên';
+}
+
+function formatRelativeTime(iso: string): string {
+  const diff = Date.now() - new Date(iso).getTime();
+  if (isNaN(diff) || diff < 0) return 'Vừa xong';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${Math.max(1, mins)}p trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h trước`;
+  return `${Math.floor(hours / 24)}d trước`;
 }
 
 onMounted(() => {
-  document.title = 'Tiến Độ Sản Xuất — Bắt Bài Đối Thủ';
   loadItems();
 });
 </script>
 
 <style scoped>
-.production-page {
-  width: 100%;
-  max-width: none;
-  margin: 0 auto;
-  padding: 0 0 40px;
-}
-
-.production-main-stage {
-  min-height: 480px;
-}
-
-.production-skeleton-view {
+.pr-page {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
-.skeleton-box {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+.pr-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 768px) {
+  .pr-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.pr-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.pr-desc {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--em-text-muted);
+}
+
+.pr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
   border-radius: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--em-border);
+  text-decoration: none;
+  cursor: pointer;
 }
 
-@keyframes shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+.pr-btn svg {
+  width: 14px;
+  height: 14px;
 }
 
-.skeleton-summary-strip {
+.pr-btn--primary {
+  background: var(--em-cta-bg);
+  color: var(--em-cta-text);
+  border-color: transparent;
+}
+
+.pr-btn--secondary {
+  background: var(--em-surface);
+  color: var(--em-text);
+}
+
+.pr-btn--secondary:hover:not(:disabled) {
+  background: var(--em-surface-elevated);
+}
+
+/* KPIs */
+.pr-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 14px;
 }
 
-.skeleton-card {
-  height: 80px;
+@media (min-width: 1024px) {
+  .pr-kpi-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
 }
 
-.skeleton-board-row {
+.pr-kpi-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+}
+
+.pr-kpi-label {
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+.pr-kpi-val {
+  margin-top: 6px;
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.pr-kpi-sub {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--em-text-muted);
+}
+
+/* Toolbar */
+.pr-toolbar {
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
   display: flex;
-  gap: 16px;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 1200px) {
+  .pr-toolbar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+.pr-toolbar-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.pr-search-icon {
+  position: absolute;
+  left: 10px;
+  width: 14px;
+  height: 14px;
+  color: var(--em-text-muted);
+  pointer-events: none;
+}
+
+.pr-search-input {
+  width: 220px;
+  padding: 7px 10px 7px 30px;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-bg);
+  color: var(--em-text);
+  font-size: 12px;
+  outline: none;
+}
+
+.pr-select {
+  padding: 7px 10px;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-bg);
+  color: var(--em-text);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pr-clear-btn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pr-view-switch {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  align-self: flex-start;
+}
+
+.pr-view-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--em-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pr-view-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pr-view-btn.is-active {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  box-shadow: var(--em-shadow-xs);
+}
+
+/* Kanban Board with smooth horizontal scroll */
+.pr-kanban-scroll {
+  overflow-x: auto;
+  padding-bottom: 12px;
+  scrollbar-width: thin;
+}
+
+.pr-kanban-track {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: min-content;
+}
+
+.pr-col {
+  width: 292px;
+  min-width: 280px;
+  flex-shrink: 0;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-col__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.pr-col__title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-col__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+}
+
+.pr-col__title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--em-text);
+}
+
+.pr-col__count {
+  padding: 1px 8px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  color: var(--em-text-muted);
+}
+
+.pr-col__body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pr-col__empty {
+  padding: 32px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--em-text-muted);
+  border: 1px dashed var(--em-border);
+  border-radius: 12px;
+}
+
+.pr-card {
+  padding: 12px;
+  border-radius: 13px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  transition: border-color 150ms ease, opacity 150ms ease;
+}
+
+.pr-card:hover {
+  border-color: var(--em-border-strong);
+}
+
+.pr-card.is-busy {
+  opacity: 0.6;
+}
+
+.pr-card__thumb-wrap {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--em-surface-elevated);
+  cursor: pointer;
+}
+
+.pr-card__thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pr-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pr-prio-badge {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pr-prio-badge.is-high {
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
+}
+
+.pr-prio-badge.is-normal {
+  background: rgba(245, 158, 11, 0.14);
+  color: #F59E0B;
+}
+
+.pr-prio-badge.is-low {
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+}
+
+.pr-card__source {
+  font-size: 10px;
+  color: var(--em-text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
+}
+
+.pr-card__title {
+  font-family: var(--em-font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.38;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.skeleton-col {
-  width: 320px;
-  height: 500px;
+.pr-card__notes {
+  font-size: 11px;
+  color: var(--em-text-muted);
+  line-height: 1.45;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pr-stage-select {
+  width: 100%;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface);
+  color: var(--em-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pr-stage-select--sm {
+  width: auto;
+  min-width: 155px;
+}
+
+.pr-card__footer {
+  padding-top: 8px;
+  border-top: 1px solid var(--em-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pr-card__time {
+  font-size: 10px;
+  color: var(--em-text-muted);
+}
+
+.pr-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pr-icon-btn {
+  padding: 5px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--em-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.pr-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.pr-icon-btn:hover:not(:disabled) {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+}
+
+.pr-icon-btn--emerald:hover:not(:disabled) {
+  color: var(--em-accent-emerald);
+}
+
+.pr-icon-btn--danger:hover:not(:disabled) {
+  color: var(--em-accent-rose);
+}
+
+/* List Table View */
+.pr-table-card {
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  overflow: hidden;
+}
+
+.pr-table-scroll {
+  overflow-x: auto;
+}
+
+.pr-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+
+.pr-table th {
+  padding: 11px 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pr-table td {
+  padding: 11px 12px;
+  vertical-align: middle;
+}
+
+.pr-table-main-cell {
+  max-width: 440px;
+}
+
+.pr-table-item-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pr-table-thumb {
+  width: 88px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: 7px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.pr-table-meta {
+  min-width: 0;
+}
+
+.pr-table-title {
+  font-size: 13px;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pr-table-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--em-text-muted);
+}
+
+.pr-table-actions {
+  white-space: nowrap;
+}
+
+.pr-tbtn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-left: 6px;
+}
+
+.pr-tbtn--emerald {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  border-color: transparent;
+}
+
+.pr-tbtn--danger {
+  color: var(--em-accent-rose);
+}
+
+.pr-empty-card {
+  padding: 52px 20px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px dashed var(--em-border-strong);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.pr-empty-title,
+.pr-error-title {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.pr-error-title {
+  color: var(--em-accent-rose);
+}
+
+.pr-empty-desc {
+  font-size: 12px;
+  color: var(--em-text-muted);
+  max-width: 440px;
+}
+
+.pr-skel-col {
+  width: 292px;
+  height: 440px;
+  border-radius: 16px;
   flex-shrink: 0;
 }
 
-.production-toast-banner {
-  position: fixed;
-  bottom: 28px;
-  right: 28px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 18px;
-  border-radius: 10px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  box-shadow: 0 8px 24px rgba(15, 31, 53, 0.15);
-  z-index: 100;
-  animation: toast-slide-up 0.22s ease-out;
+.pr-text-blue {
+  color: var(--em-accent-blue);
 }
 
-@keyframes toast-slide-up {
+.pr-text-amber {
+  color: var(--em-accent-amber);
+}
+
+.pr-text-emerald {
+  color: var(--em-accent-emerald);
+}
+
+.pr-muted {
+  color: var(--em-text-muted);
+}
+
+.text-right {
+  text-align: right;
+}
+
+.em-spin {
+  animation: em-spin-kf 0.9s linear infinite;
+}
+
+@keyframes em-spin-kf {
   from {
-    transform: translateY(14px);
-    opacity: 0;
+    transform: rotate(0deg);
   }
   to {
-    transform: translateY(0);
-    opacity: 1;
-  }
-}
-
-.toast-success {
-  background: #065f46;
-  color: #ffffff;
-  border: 1px solid #047857;
-}
-
-.toast-error {
-  background: #991b1b;
-  color: #ffffff;
-  border: 1px solid #b91c1c;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .skeleton-box {
-    animation: none !important;
-  }
-  .production-toast-banner {
-    animation: none !important;
-  }
-  .spin-anim {
-    animation: none !important;
+    transform: rotate(360deg);
   }
 }
 </style>

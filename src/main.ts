@@ -8,6 +8,7 @@ import '@/styles/readability-hotfix.css';
 import '@/styles/global-clarity-hotfix.css';
 import '@/styles/tag-micro-contrast-hotfix.css';
 import '@/styles/v4-premium-ui.css';
+import '@/styles/elevated-minimalism.css';
 
 const app = createApp(App);
 

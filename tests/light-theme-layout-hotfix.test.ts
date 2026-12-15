@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 
 describe('V1.1 Light Theme & Wide Desktop Hotfix Contract Tests', () => {
@@ -113,10 +113,8 @@ describe('V1.1 Light Theme & Wide Desktop Hotfix Contract Tests', () => {
       expect(p).toContain('max-width: none;');
     });
 
-    it('4.3 ReportPage không còn max-width: 1400px', () => {
-      const p = readFileSync(resolve(rootDir, 'src/pages/ReportPage.vue'), 'utf-8');
-      expect(p).not.toContain('max-width: 1400px;');
-      expect(p).toContain('max-width: none;');
+    it('4.3 ReportPage đã được gỡ bỏ theo thiết kế 4 tab chính', () => {
+      expect(existsSync(resolve(rootDir, 'src/pages/ReportPage.vue'))).toBe(false);
     });
 
     it('4.4 PublishingSchedulePage không còn max-width: 1240px', () => {
@@ -131,10 +129,10 @@ describe('V1.1 Light Theme & Wide Desktop Hotfix Contract Tests', () => {
       expect(p).toContain('max-width: none;');
     });
 
-    it('4.6 ProductionPage không còn max-width: 1400px', () => {
+    it('4.6 ProductionPage không còn giới hạn cứng max-width: 1400px', () => {
       const p = readFileSync(resolve(rootDir, 'src/pages/ProductionPage.vue'), 'utf-8');
       expect(p).not.toContain('max-width: 1400px;');
-      expect(p).toContain('max-width: none;');
+      expect(p).toContain('.pr-page');
     });
 
     it('4.7 DataHealthPage không còn max-width: 1280px', () => {

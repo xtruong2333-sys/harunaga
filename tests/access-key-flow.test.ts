@@ -663,11 +663,12 @@ describe('Bắt Bài Đối Thủ — Luồng Mã Truy Cập Khi Thêm Kênh (Fi
     setActivePinia(createPinia());
 
     const { default: ChannelsPage } = await import('../src/pages/ChannelsPage.vue');
+    const { default: router } = await import('../src/router');
     const { AccessKeyRequiredError: ImportedAccessKeyRequiredError } = await import('../src/services/channel-service');
 
     const wrapper = mount(ChannelsPage, {
       global: {
-        plugins: [createPinia()],
+        plugins: [createPinia(), router],
       },
     });
 

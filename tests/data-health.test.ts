@@ -40,11 +40,11 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 10: Tình Trạng Dữ Liệu
   const baseTimeMs = 1758100000000; // Reference timestamp: ~Sep 17 2025/2026
 
   // 1. Route và Page Title
-  it('Route /tinh-trang-du-lieu được định nghĩa và có tiêu đề đúng chuẩn', () => {
+  it('Route /tinh-trang-du-lieu được định nghĩa cho trang Hệ Thống', () => {
     const route = router.getRoutes().find(r => r.path === '/tinh-trang-du-lieu');
     expect(route).toBeDefined();
-    expect(route?.name).toBe('DataHealth');
-    expect(route?.meta?.title).toBe('Tình Trạng Dữ Liệu — Bắt Bài Đối Thủ');
+    expect(route?.name).toBe('System');
+    expect(route?.meta?.title).toBe('Hệ Thống — Bắt Bài Đối Thủ');
   });
 
   // 2. Mapping nhãn Scan Status và Trigger Source

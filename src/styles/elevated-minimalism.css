@@ -1,0 +1,361 @@
+/* ==========================================================================
+   BẮT BÀI ĐỐI THỦ — Elevated Minimalism Design System
+   Chuẩn hóa theo ui-reference.html (Dark #09090B / Light #FAFAFA)
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  --em-font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --em-font-display: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+
+  /* Light Mode Defaults (#FAFAFA) */
+  --em-bg: #FAFAFA;
+  --em-surface: #FFFFFF;
+  --em-surface-elevated: #F4F4F5;
+  --em-surface-hover: #F4F4F5;
+  --em-surface-glass: rgba(255, 255, 255, 0.8);
+  --em-drawer-bg: #FFFFFF;
+  --em-inset: #F4F4F5;
+
+  --em-border: rgba(228, 228, 231, 0.85);
+  --em-border-solid: #E4E4E7;
+  --em-border-strong: #D4D4D8;
+
+  --em-text: #18181B;
+  --em-text-secondary: #52525B;
+  --em-text-muted: #71717A;
+  --em-text-subtle: #A1A1AA;
+
+  --em-accent-rose: #F43F5E;
+  --em-accent-rose-soft: rgba(244, 63, 94, 0.14);
+  --em-accent-emerald: #10B981;
+  --em-accent-emerald-soft: rgba(16, 185, 129, 0.14);
+  --em-accent-violet: #8B5CF6;
+  --em-accent-violet-soft: rgba(139, 92, 246, 0.12);
+  --em-accent-blue: #3B82F6;
+  --em-accent-amber: #F59E0B;
+
+  --em-cta-bg: #18181B;
+  --em-cta-text: #FFFFFF;
+  --em-cta-hover: #27272A;
+
+  --em-shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --em-shadow-sm: 0 1px 3px rgba(24, 24, 27, 0.06), 0 4px 12px rgba(24, 24, 27, 0.04);
+  --em-shadow-lg: 0 16px 40px rgba(24, 24, 27, 0.14);
+
+  --em-scrollbar-thumb: #CBD5E1;
+  --em-scrollbar-hover: #94A3B8;
+
+  --em-container-max: 1480px;
+  --em-nav-height: 64px;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Dark Mode (#09090B) */
+  --em-bg: #09090B;
+  --em-surface: #111114;
+  --em-surface-elevated: #18181C;
+  --em-surface-hover: #1C1C21;
+  --em-surface-glass: rgba(9, 9, 11, 0.8);
+  --em-drawer-bg: #0D0D10;
+  --em-inset: #09090B;
+
+  --em-border: #27272A;
+  --em-border-solid: #27272A;
+  --em-border-strong: #3F3F46;
+
+  --em-text: #F4F4F5;
+  --em-text-secondary: #A1A1AA;
+  --em-text-muted: #71717A;
+  --em-text-subtle: #52525B;
+
+  --em-cta-bg: #FFFFFF;
+  --em-cta-text: #09090B;
+  --em-cta-hover: #E4E4E7;
+
+  --em-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --em-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --em-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.65);
+
+  --em-scrollbar-thumb: #27272A;
+  --em-scrollbar-hover: #3F3F46;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]),
+[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* Bridge Legacy & V4 Tokens so existing views match Elevated Minimalism immediately */
+[data-theme="light"],
+[data-theme="dark"] {
+  --bg-main: var(--em-bg);
+  --bg-page: var(--em-bg);
+  --bg-page-secondary: var(--em-bg);
+  --bg-surface: var(--em-surface);
+  --bg-surface-elevated: var(--em-surface-elevated);
+  --bg-surface-hover: var(--em-surface-hover);
+  --bg-inset: var(--em-inset);
+
+  --surface: var(--em-surface);
+  --surface-soft: var(--em-surface-glass);
+  --surface-muted: var(--em-surface-elevated);
+  --surface-hover: var(--em-surface-hover);
+
+  --border: var(--em-border);
+  --border-subtle: var(--em-border);
+  --border-strong: var(--em-border-strong);
+  --border-line: var(--em-border);
+
+  --text-primary: var(--em-text);
+  --text-secondary: var(--em-text-secondary);
+  --text-muted: var(--em-text-muted);
+
+  --input-bg: var(--em-inset);
+  --table-header-bg: var(--em-drawer-bg);
+
+  --v4-bg: var(--em-bg);
+  --v4-surface: var(--em-surface);
+  --v4-surface-2: var(--em-surface-elevated);
+  --v4-surface-3: var(--em-surface-hover);
+  --v4-border: var(--em-border);
+  --v4-border-strong: var(--em-border-strong);
+  --v4-text: var(--em-text);
+  --v4-text-2: var(--em-text-secondary);
+  --v4-text-3: var(--em-text-muted);
+  --v4-shadow-sm: var(--em-shadow-xs);
+  --v4-shadow-md: var(--em-shadow-sm);
+
+  --card-shadow: var(--em-shadow-xs);
+  --card-shadow-hover: var(--em-shadow-sm);
+  --shadow-sm: var(--em-shadow-xs);
+  --shadow-md: var(--em-shadow-sm);
+  --shadow-lg: var(--em-shadow-lg);
+
+  --scrollbar-thumb: var(--em-scrollbar-thumb);
+  --scrollbar-thumb-hover: var(--em-scrollbar-hover);
+}
+
+/* Base Canvas & Typography */
+html,
+body,
+[data-theme="light"] body,
+[data-theme="dark"] body {
+  background-color: var(--em-bg) !important;
+  background-image: none !important;
+  color: var(--em-text);
+  font-family: var(--em-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--em-font-display);
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums,
+.mono,
+.mono-tabular,
+.metric-value,
+table {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Elevated Minimalism Surface & Card Refinements */
+.surface-card,
+.card,
+.table-card,
+.telemetry-card,
+.summary-metric-card,
+.channel-row,
+.compact-channel-row,
+.pipeline-row,
+.health-row,
+.top-video-card,
+.channel-summary-item {
+  background: var(--em-surface) !important;
+  border-color: var(--em-border) !important;
+  color: var(--em-text) !important;
+}
+
+.surface-card,
+.card,
+.table-card {
+  border-radius: 16px;
+}
+
+/* Override legacy v4-premium-ui unscoped bright table rules */
+table {
+  width: 100%;
+  background: var(--em-surface) !important;
+  color: var(--em-text) !important;
+  border-collapse: collapse !important;
+}
+
+table thead,
+table th {
+  background: var(--em-drawer-bg) !important;
+  color: var(--em-text-muted) !important;
+  border-bottom: 1px solid var(--em-border) !important;
+}
+
+table td {
+  background: transparent !important;
+  color: var(--em-text) !important;
+  border-bottom: 1px solid var(--em-border) !important;
+}
+
+table tbody tr:hover td {
+  background: var(--em-surface-elevated) !important;
+}
+
+table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* Override legacy v4-premium-ui unscoped modal, input, and button rules */
+.modal-container {
+  background: var(--em-surface) !important;
+  border: 1px solid var(--em-border-strong) !important;
+  color: var(--em-text) !important;
+  border-radius: 18px !important;
+}
+
+.modal-header,
+.modal-footer {
+  border-color: var(--em-border) !important;
+  background: transparent !important;
+}
+
+.form-input,
+.form-select,
+.form-textarea {
+  background: var(--em-bg) !important;
+  border: 1px solid var(--em-border) !important;
+  color: var(--em-text) !important;
+  border-radius: 11px !important;
+}
+
+.form-input:focus,
+.form-select:focus,
+.form-textarea:focus {
+  border-color: var(--em-border-strong) !important;
+  box-shadow: 0 0 0 2px rgba(244, 63, 94, 0.16) !important;
+}
+
+.btn-primary {
+  background: var(--em-cta-bg) !important;
+  color: var(--em-cta-text) !important;
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--em-cta-hover) !important;
+}
+
+.btn-secondary {
+  background: var(--em-surface-elevated) !important;
+  color: var(--em-text) !important;
+  border: 1px solid var(--em-border) !important;
+  border-radius: 11px !important;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: var(--em-surface-hover) !important;
+}
+
+.btn-danger {
+  background: #E11D48 !important;
+  color: #FFFFFF !important;
+  border: 1px solid transparent !important;
+  border-radius: 11px !important;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #F43F5E !important;
+}
+
+/* Scrollbar (matching ui-reference.html) */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--em-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--em-scrollbar-hover);
+}
+
+/* Native <dialog> top-layer scroll containment (Modern Web Guidance) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Animations */
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+}
+
+.animate-pulse-dot {
+  animation: pulse-dot 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(128, 128, 128, 0.08) 25%,
+    rgba(128, 128, 128, 0.18) 50%,
+    rgba(128, 128, 128, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-dot,
+  .skeleton-shimmer {
+    animation: none !important;
+  }
+}

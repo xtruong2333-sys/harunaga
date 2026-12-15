@@ -33,8 +33,9 @@ describe('Wave 3.0 Shared UI Foundation Components', () => {
     });
 
     it('1.2 Saves and restores mode from localStorage when storageKey is provided', async () => {
-      const setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
-      const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockReturnValue('table');
+      const proto = Object.getPrototypeOf(localStorage);
+      const setItemSpy = vi.spyOn(proto, 'setItem');
+      const getItemSpy = vi.spyOn(proto, 'getItem').mockReturnValue('table');
 
       const wrapper = mount(ViewModeSwitcher, {
         props: {

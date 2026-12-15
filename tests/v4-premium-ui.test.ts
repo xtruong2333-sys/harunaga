@@ -67,21 +67,13 @@ describe('V4 premium workspace redesign', () => {
     }
   });
 
-  it('keeps the shell title deduplicated and navigation routes intact', () => {
+  it('keeps the shell title deduplicated and 4 navigation routes intact', () => {
     expect(layout).not.toContain('currentTitle');
-    expect(layout).toContain('BẮT BÀI ĐỐI THỦ · INTELLIGENCE OS');
+    expect(layout).toContain('Bắt Bài Đối Thủ');
 
     for (const route of [
-      '/tong-quan',
-      '/bao-cao',
-      '/video-moi-dang',
-      '/video-tiem-nang',
-      '/videos',
+      '/san-video',
       '/kenh-theo-doi',
-      '/so-sanh-kenh',
-      '/lich-dang-doi-thu',
-      '/lich-su-canh-bao',
-      '/tro-ly-noi-dung',
       '/tien-do-san-xuat',
       '/tinh-trang-du-lieu',
     ]) {
@@ -95,7 +87,9 @@ describe('V4 premium workspace redesign', () => {
     expect(css).not.toMatch(/\.main-content[^}]*transform:\s*scale\(/s);
   });
 
-  it('keeps the V4 change visual-only', () => {
+  it('keeps shared UI visual files intact and IntelligenceField removed', () => {
+    expect(fs.existsSync(path.join(root, 'src/components/motion/IntelligenceField.vue'))).toBe(false);
+
     const changedVisualFiles = [
       'src/components/ui/PageHeader.vue',
       'src/components/ui/FilterBar.vue',
@@ -107,7 +101,6 @@ describe('V4 premium workspace redesign', () => {
       'src/components/ui/EmptyState.vue',
       'src/components/ui/ErrorState.vue',
       'src/components/ui/MobileNavDrawer.vue',
-      'src/components/motion/IntelligenceField.vue',
       'src/layouts/AppLayout.vue',
     ];
 

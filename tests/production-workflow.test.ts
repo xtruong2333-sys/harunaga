@@ -26,6 +26,7 @@ import {
   ACTIVE_WORKFLOW_STATUSES,
 } from '../src/types/production';
 import router from '../src/router';
+import { useToast } from '../src/composables/useToast';
 
 describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất (Production Workflow)', () => {
   const sampleItems: ProductionItem[] = [
@@ -327,6 +328,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       expect(getStoredAccessKey()).toBe('my-secret-test-key');
       expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBe('my-secret-test-key');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       expect(getStoredAccessKey()).toBeNull();
       expect(sessionStorage.getItem(ACCESS_KEY_STORAGE_KEY)).toBeNull();
@@ -340,7 +343,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
 
       expect(prodRoute).toBeDefined();
       expect(prodRoute?.name).toBe('Production');
-      expect(prodRoute?.meta?.title).toBe('Tiến Độ Sản Xuất — Bắt Bài Đối Thủ');
+      expect(prodRoute?.meta?.title).toBe('Sản Xuất — Bắt Bài Đối Thủ');
     });
   });
 
@@ -470,7 +473,6 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
     // 6. VIEW MODE PERSISTENCE & SAFE STORAGE
     it('chuyển đổi chế độ xem board <-> list lưu localStorage an toàn và không gọi fetchProductionItems lại', async () => {
       const { default: ProductionPage } = await import('../src/pages/ProductionPage.vue');
-      const { default: ProductionToolbar } = await import('../src/components/production/ProductionToolbar.vue');
 
       localStorage.removeItem(PRODUCTION_VIEW_MODE_STORAGE_KEY);
       const fetchSpy = vi.spyOn(productionService, 'fetchProductionItems').mockResolvedValue(sampleItems);
@@ -488,23 +490,24 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
         expect(fetchSpy).toHaveBeenCalledTimes(1);
 
-        const toolbar = wrapper.findComponent(ProductionToolbar);
-        expect(toolbar.props('viewMode')).toBe('board');
+        const boardBtn = wrapper.find('button[title="Bảng quy trình (Kanban)"]');
+        const listBtn = wrapper.find('button[title="Danh sách (Bảng)"]');
+        expect(boardBtn.classes()).toContain('is-active');
 
         // Switch to list
-        toolbar.vm.$emit('update:viewMode', 'list');
+        await listBtn.trigger('click');
         await flushPromises();
 
-        expect(toolbar.props('viewMode')).toBe('list');
+        expect(listBtn.classes()).toContain('is-active');
         expect(localStorage.getItem(PRODUCTION_VIEW_MODE_STORAGE_KEY)).toBe('list');
         // Không refetch!
         expect(fetchSpy).toHaveBeenCalledTimes(1);
 
         // Switch back to board
-        toolbar.vm.$emit('update:viewMode', 'board');
+        await boardBtn.trigger('click');
         await flushPromises();
 
-        expect(toolbar.props('viewMode')).toBe('board');
+        expect(boardBtn.classes()).toContain('is-active');
         expect(localStorage.getItem(PRODUCTION_VIEW_MODE_STORAGE_KEY)).toBe('board');
         expect(fetchSpy).toHaveBeenCalledTimes(1);
       } finally {
@@ -548,7 +551,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         // Must still show itemSet2, not overwritten by stale itemSet1!
-        const cards = wrapper.findAll('.production-card');
+        const cards = wrapper.findAll('.pr-card');
         expect(cards.length).toBe(2);
       } finally {
         fetchSpy.mockRestore();
@@ -560,6 +563,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       const { default: ProductionPage } = await import('../src/pages/ProductionPage.vue');
       const { default: AccessKeyPromptModal } = await import('../src/components/ui/AccessKeyPromptModal.vue');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       const fetchSpy = vi.spyOn(productionService, 'fetchProductionItems').mockResolvedValue([sampleItems[0]]);
       const changeSpy = vi.spyOn(productionService, 'changeProductionStatus');
@@ -577,7 +582,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         // Try changing status without key
-        const select = wrapper.find('.stage-select-control');
+        const select = wrapper.find('.pr-stage-select');
         await select.setValue('script');
         await select.trigger('change');
         await flushPromises();
@@ -607,6 +612,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       const { default: ProductionPage } = await import('../src/pages/ProductionPage.vue');
       const { default: AccessKeyPromptModal } = await import('../src/components/ui/AccessKeyPromptModal.vue');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       const updatedItem: ProductionItem = {
         ...sampleItems[0],
@@ -629,7 +636,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
 
         await flushPromises();
 
-        const select = wrapper.find('.stage-select-control');
+        const select = wrapper.find('.pr-stage-select');
         await select.setValue('production');
         await select.trigger('change');
         await flushPromises();
@@ -642,7 +649,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         expect(changeSpy).toHaveBeenCalledWith('prod-1', 'production', 'valid-write-key');
-        expect(wrapper.text()).toContain('Đã chuyển sang Đang sản xuất.');
+        expect(toasts.value.some(t => t.message.includes('Đã chuyển sang') && t.message.includes('Đang sản xuất'))).toBe(true);
       } finally {
         fetchSpy.mockRestore();
         changeSpy.mockRestore();
@@ -673,7 +680,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         // Click edit on card
-        const editBtn = wrapper.find('.action-btn.edit-btn');
+        const editBtn = wrapper.find('.pr-icon-btn[title="Chỉnh sửa"]');
         await editBtn.trigger('click');
         await flushPromises();
 
@@ -720,7 +727,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         // Open delete modal
-        const deleteBtn = wrapper.find('.action-btn.delete-btn');
+        const deleteBtn = wrapper.find('.pr-icon-btn[title="Xóa"]');
         await deleteBtn.trigger('click');
         await flushPromises();
 
@@ -733,7 +740,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         await flushPromises();
 
         expect(deleteSpy).toHaveBeenCalledWith('prod-1', 'valid-key');
-        expect(wrapper.findAll('.production-card').length).toBe(0);
+        expect(wrapper.findAll('.pr-card').length).toBe(0);
       } finally {
         fetchSpy.mockRestore();
         deleteSpy.mockRestore();
@@ -877,6 +884,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       const { default: ProductionPage } = await import('../src/pages/ProductionPage.vue');
       const { default: AccessKeyPromptModal } = await import('../src/components/ui/AccessKeyPromptModal.vue');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       const fetchSpy = vi.spyOn(productionService, 'fetchProductionItems').mockResolvedValue([sampleItems[0]]);
       const archiveSpy = vi.spyOn(productionService, 'archiveProductionItem');
@@ -952,6 +961,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
     // 5. Status failure test
     it('changeProductionStatus thất bại thì item giữ nguyên status cũ, toast lỗi xuất hiện và busy state được giải phóng', async () => {
       const { default: ProductionPage } = await import('../src/pages/ProductionPage.vue');
+      const { toasts } = useToast();
+      toasts.value = [];
 
       setStoredAccessKey('valid-key');
       const fetchSpy = vi.spyOn(productionService, 'fetchProductionItems').mockResolvedValue([{ ...sampleItems[0], status: 'idea' }]);
@@ -977,7 +988,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         expect((wrapper.vm as any).busyItemIds.has('prod-1')).toBe(false);
         expect((wrapper.vm as any).isAnyMutationBusy).toBe(false);
         // Error toast shown
-        expect(wrapper.text()).toContain('Lỗi cập nhật máy chủ');
+        expect(toasts.value.some(t => t.message.includes('Lỗi cập nhật máy chủ'))).toBe(true);
       } finally {
         fetchSpy.mockRestore();
         changeSpy.mockRestore();
@@ -1171,7 +1182,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         expect((wrapper.vm as any).items.length).toBe(1);
         expect((wrapper.vm as any).busyItemIds.has('prod-1')).toBe(false);
         expect((wrapper.vm as any).isDeleting).toBe(false);
-        expect(wrapper.text()).toContain('Không thể xóa mục do ràng buộc máy chủ.');
+        expect(useToast().toasts.value.some(t => t.message.includes('Không thể xóa mục do ràng buộc máy chủ.'))).toBe(true);
       } finally {
         fetchSpy.mockRestore();
         deleteSpy.mockRestore();
@@ -1298,6 +1309,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       const { default: ProductionEditModal } = await import('../src/components/production/ProductionEditModal.vue');
       const { default: AccessKeyPromptModal } = await import('../src/components/ui/AccessKeyPromptModal.vue');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       let resolveUpdate: (val: any) => void;
       const updatePromise = new Promise(r => { resolveUpdate = r; });
@@ -1374,6 +1387,8 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
       const { default: ProductionDeleteModal } = await import('../src/components/production/ProductionDeleteModal.vue');
       const { default: AccessKeyPromptModal } = await import('../src/components/ui/AccessKeyPromptModal.vue');
 
+      const { toasts } = useToast();
+      toasts.value = [];
       clearStoredAccessKey();
       let resolveDelete: (val: any) => void;
       const deletePromise = new Promise(r => { resolveDelete = r; });

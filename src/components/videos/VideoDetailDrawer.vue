@@ -1,0 +1,2056 @@
+<template>
+  <teleport to="body">
+    <transition name="em-drawer-fade">
+      <div
+        v-if="isOpen"
+        class="em-drawer-backdrop"
+        @click="handleClose"
+      ></div>
+    </transition>
+
+    <transition name="em-drawer-slide">
+      <aside
+        v-if="isOpen"
+        class="em-drawer"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="detail?.title || previewVideo?.title || 'Chi tiết video'"
+      >
+        <!-- Sticky Drawer Header + Tabs -->
+        <div class="em-drawer__sticky-top">
+          <div class="em-drawer__header">
+            <div class="em-drawer__header-meta">
+              <div class="em-drawer__subline">
+                <span class="em-drawer__channel">{{ channelName }}</span>
+                <span>•</span>
+                <span>{{ publishedRelative }}</span>
+                <span>•</span>
+                <a
+                  v-if="youtubeUrl"
+                  :href="youtubeUrl"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="em-drawer__yt-link"
+                >
+                  Mở YouTube gốc
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                  </svg>
+                </a>
+              </div>
+              <h2 class="em-drawer__title font-display">
+                {{ detail?.title || previewVideo?.title || 'Đang tải video...' }}
+              </h2>
+            </div>
+
+            <button
+              type="button"
+              class="em-drawer__close"
+              aria-label="Đóng bảng chi tiết"
+              @click="handleClose"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="em-drawer__tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === 'vph'"
+              class="em-drawer__tab"
+              :class="{ 'is-active-vph': activeTab === 'vph' }"
+              @click="activeTab = 'vph'"
+            >
+              Đà Tăng VPH & Snapshot
+            </button>
+            <button
+              type="button"
+              role="tab"
+              :aria-selected="activeTab === 'ai'"
+              class="em-drawer__tab em-drawer__tab--ai"
+              :class="{ 'is-active-ai': activeTab === 'ai' }"
+              @click="activeTab = 'ai'"
+            >
+              <svg class="em-ai-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+              </svg>
+              <span>Trợ Lý AI (Bóc Tách Ý Tưởng)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Drawer Body -->
+        <div class="em-drawer__body">
+          <!-- TAB 1: VPH & SNAPSHOT -->
+          <div v-if="activeTab === 'vph'" class="em-drawer__stack">
+            <!-- Loading State -->
+            <div v-if="loadingDetail && !detail" class="em-drawer__stack">
+              <div class="em-skel em-skel--media skeleton-shimmer"></div>
+              <div class="em-drawer__kpis">
+                <div v-for="n in 4" :key="n" class="em-skel em-skel--kpi skeleton-shimmer"></div>
+              </div>
+              <div class="em-skel em-skel--chart skeleton-shimmer"></div>
+            </div>
+
+            <!-- Error State -->
+            <div v-else-if="detailError && !detail" class="em-drawer__error">
+              <div class="em-drawer__error-title">Không thể tải chi tiết video</div>
+              <div class="em-drawer__error-desc">{{ detailError }}</div>
+              <button type="button" class="em-btn em-btn--secondary" @click="loadDetail">Thử lại</button>
+            </div>
+
+            <template v-else-if="detail">
+              <!-- Compact Horizontal 16:9 Thumbnail Card -->
+              <div class="em-drawer__media-card">
+                <div class="em-drawer__thumb-box">
+                  <img
+                    v-if="resolvedThumbUrl"
+                    :src="resolvedThumbUrl"
+                    :alt="detail.title"
+                    class="em-drawer__thumb-img"
+                  />
+                  <div v-else class="em-drawer__thumb-fallback">Không có thumbnail</div>
+                </div>
+
+                <div class="em-drawer__media-info">
+                  <div class="em-drawer__media-badges tabular-nums">
+                    <span class="em-drawer__vph-pill" :class="{ 'is-hot': isOverThreshold }">
+                      <template v-if="isOverThreshold && thresholdPct !== null">
+                        +{{ thresholdPct }}% ngưỡng • {{ formatVphLabel(detail.latestMeasuredVph) }}
+                      </template>
+                      <template v-else>
+                        {{ formatVphLabel(detail.latestMeasuredVph) }}
+                      </template>
+                    </span>
+                    <span class="em-alert-chip" :class="`is-${detail.alert?.status || 'none'}`">
+                      {{ alertStatusShort }}
+                    </span>
+                  </div>
+                  <div class="em-drawer__media-stats tabular-nums">
+                    <span>Đã đo <b>{{ detail.snapshots.length }}</b> snapshot</span>
+                    <span v-if="detail.latestSnapshot?.checkedAt">
+                      • Cập nhật: {{ formatVnDateTime(detail.latestSnapshot.checkedAt) }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 4 KPI Cards -->
+              <div class="em-drawer__kpis tabular-nums">
+                <div class="em-drawer__kpi">
+                  <div class="em-drawer__kpi-label">VPH hiện tại</div>
+                  <div
+                    class="em-drawer__kpi-val font-display"
+                    :class="isOverThreshold ? 'em-text-rose' : ''"
+                  >
+                    {{ detail.latestMeasuredVph !== null ? formatExact(detail.latestMeasuredVph) : 'Chờ đo' }}
+                  </div>
+                </div>
+                <div class="em-drawer__kpi">
+                  <div class="em-drawer__kpi-label">Ngưỡng kênh</div>
+                  <div class="em-drawer__kpi-val font-display">
+                    {{ detail.channel.alertVphThreshold !== null ? formatExact(detail.channel.alertVphThreshold) : 'Chưa đặt' }}
+                  </div>
+                </div>
+                <div class="em-drawer__kpi">
+                  <div class="em-drawer__kpi-label">% Ngưỡng</div>
+                  <div
+                    class="em-drawer__kpi-val font-display"
+                    :class="isOverThreshold ? 'em-text-emerald' : ''"
+                  >
+                    {{ thresholdPct !== null ? `${thresholdPct}%` : '—' }}
+                  </div>
+                </div>
+                <div class="em-drawer__kpi">
+                  <div class="em-drawer__kpi-label">Tổng lượt xem</div>
+                  <div class="em-drawer__kpi-val font-display">
+                    {{ detail.latestViewCount !== null ? formatCompact(detail.latestViewCount) : '—' }}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Smooth VPH Line Chart with Range Switcher & Hover Tooltip -->
+              <div class="em-drawer__card">
+                <div class="em-chart-head">
+                  <div>
+                    <div class="em-drawer__card-title">Đà tăng VPH so với ngưỡng kênh</div>
+                    <div v-if="chartData.rawCount > 0" class="em-chart-sub tabular-nums">
+                      {{ chartData.rawCount }} mốc đo
+                      <template v-if="chartData.rawCount > chartData.points.length">
+                        (hiển thị {{ chartData.points.length }} điểm đại diện)
+                      </template>
+                    </div>
+                  </div>
+
+                  <div class="em-chart-ranges" role="group" aria-label="Phạm vi biểu đồ">
+                    <button
+                      type="button"
+                      class="em-range-btn"
+                      :class="{ 'is-active': chartRange === '24h' }"
+                      @click="chartRange = '24h'"
+                    >
+                      24h
+                    </button>
+                    <button
+                      type="button"
+                      class="em-range-btn"
+                      :class="{ 'is-active': chartRange === '7d' }"
+                      @click="chartRange = '7d'"
+                    >
+                      7 ngày
+                    </button>
+                    <button
+                      type="button"
+                      class="em-range-btn"
+                      :class="{ 'is-active': chartRange === 'all' }"
+                      @click="chartRange = 'all'"
+                    >
+                      Tất cả
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  v-if="chartData.points.length >= 2"
+                  ref="chartWrapRef"
+                  class="em-chart-wrap"
+                  @pointermove="onChartPointerMove"
+                  @pointerleave="hoverIdx = null"
+                >
+                  <svg :viewBox="`0 0 ${chartW} ${chartH}`" class="em-chart-svg">
+                    <defs>
+                      <linearGradient id="emVphAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.30" />
+                        <stop offset="100%" stop-color="#F43F5E" stop-opacity="0" />
+                      </linearGradient>
+                    </defs>
+
+                    <!-- Subtle Horizontal Guide & Baseline -->
+                    <line
+                      :x1="chartPadX"
+                      :y1="chartPadY"
+                      :x2="chartW - chartPadRight"
+                      :y2="chartPadY"
+                      class="em-chart-gridline"
+                    />
+                    <line
+                      :x1="chartPadX"
+                      :y1="chartH - chartPadY"
+                      :x2="chartW - chartPadRight"
+                      :y2="chartH - chartPadY"
+                      class="em-chart-baseline"
+                    />
+
+                    <!-- Y-axis max label -->
+                    <text
+                      :x="chartPadX - 6"
+                      :y="chartPadY + 4"
+                      text-anchor="end"
+                      class="em-chart-axis-label tabular-nums"
+                    >
+                      {{ formatCompact(chartData.maxY) }}
+                    </text>
+                    <text
+                      :x="chartPadX - 6"
+                      :y="chartH - chartPadY + 3"
+                      text-anchor="end"
+                      class="em-chart-axis-label tabular-nums"
+                    >
+                      0
+                    </text>
+
+                    <!-- Dashed Channel Threshold Line -->
+                    <template v-if="chartData.thresholdY !== null && detail.channel.alertVphThreshold">
+                      <line
+                        :x1="chartPadX"
+                        :y1="chartData.thresholdY"
+                        :x2="chartW - chartPadRight"
+                        :y2="chartData.thresholdY"
+                        stroke="#10B981"
+                        stroke-width="1.5"
+                        stroke-dasharray="5 4"
+                      />
+                      <text
+                        :x="chartW - chartPadRight"
+                        :y="Math.max(12, chartData.thresholdY - 6)"
+                        text-anchor="end"
+                        class="em-chart-threshold-label tabular-nums"
+                      >
+                        Ngưỡng: {{ formatExact(detail.channel.alertVphThreshold) }} VPH
+                      </text>
+                    </template>
+
+                    <!-- Smooth Curve & Area -->
+                    <path :d="chartData.areaPath" fill="url(#emVphAreaGrad)" />
+                    <path
+                      :d="chartData.linePath"
+                      fill="none"
+                      stroke="#F43F5E"
+                      stroke-width="2.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+
+                    <!-- Clean X-Axis Sparse Tick Labels (Start / Mid / End) -->
+                    <g v-for="tick in chartData.xTicks" :key="tick.label + tick.x">
+                      <text
+                        :x="tick.x"
+                        :y="chartH - 5"
+                        :text-anchor="tick.anchor"
+                        class="em-chart-axis-label tabular-nums"
+                      >
+                        {{ tick.label }}
+                      </text>
+                    </g>
+
+                    <!-- Hover Crosshair & Single Active Dot -->
+                    <g v-if="hoveredPoint">
+                      <line
+                        :x1="hoveredPoint.x"
+                        :y1="chartPadY"
+                        :x2="hoveredPoint.x"
+                        :y2="chartH - chartPadY"
+                        class="em-chart-crosshair"
+                      />
+                      <circle
+                        :cx="hoveredPoint.x"
+                        :cy="hoveredPoint.y"
+                        r="5.5"
+                        fill="#F43F5E"
+                        stroke="var(--em-drawer-bg)"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                  </svg>
+
+                  <!-- Floating Tooltip -->
+                  <div
+                    v-if="hoveredPoint"
+                    class="em-chart-tooltip tabular-nums"
+                    :style="tooltipStyle"
+                  >
+                    <div class="em-chart-tooltip__time">{{ formatVnDateTime(hoveredPoint.checkedAt) }}</div>
+                    <div class="em-chart-tooltip__row">
+                      <span>VPH:</span>
+                      <b class="em-text-rose">{{ formatExact(hoveredPoint.vph) }}</b>
+                    </div>
+                    <div class="em-chart-tooltip__row">
+                      <span>Lượt xem:</span>
+                      <b>{{ formatExact(hoveredPoint.viewCount) }}</b>
+                    </div>
+                    <div v-if="hoveredPoint.viewDelta !== null" class="em-chart-tooltip__row">
+                      <span>Tăng:</span>
+                      <b class="em-text-emerald">
+                        {{ hoveredPoint.viewDelta >= 0 ? `+${formatExact(hoveredPoint.viewDelta)}` : formatExact(hoveredPoint.viewDelta) }}
+                      </b>
+                    </div>
+                  </div>
+                </div>
+
+                <div v-else class="em-chart-empty">
+                  <template v-if="chartData.points.length === 1">
+                    Trong phạm vi này mới có 1 mốc đo ({{ formatExact(chartData.points[0].vph) }} VPH). Chọn phạm vi rộng hơn hoặc chờ lần quét tiếp theo.
+                  </template>
+                  <template v-else>
+                    Chưa đủ 2 snapshot trong phạm vi này để vẽ biểu đồ xu hướng.
+                  </template>
+                </div>
+              </div>
+
+              <!-- Snapshot History Table -->
+              <div class="em-drawer__table-card">
+                <div class="em-drawer__table-head">
+                  <span>Lịch sử Snapshot từng giờ</span>
+                  <span class="em-drawer__table-count tabular-nums">{{ detail.snapshots.length }} mốc</span>
+                </div>
+
+                <div v-if="detail.snapshots.length === 0" class="em-chart-empty">
+                  Chưa có bản ghi snapshot nào cho video này.
+                </div>
+                <div v-else class="em-table-scroll">
+                  <table class="em-snap-table tabular-nums">
+                    <thead>
+                      <tr>
+                        <th>Thời điểm đo</th>
+                        <th class="text-right">Tổng view</th>
+                        <th class="text-right">Tăng (+Delta)</th>
+                        <th class="text-right">VPH</th>
+                        <th class="text-right">% Ngưỡng</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr v-for="snap in visibleSnapshots" :key="snap.id">
+                        <td>
+                          <div class="em-snap-time">{{ formatVnDateTime(snap.checkedAt) }}</div>
+                        </td>
+                        <td class="text-right">{{ formatExact(snap.viewCount) }}</td>
+                        <td class="text-right">
+                          <span v-if="snap.viewDelta !== null" class="em-text-emerald">
+                            {{ snap.viewDelta >= 0 ? `+${formatExact(snap.viewDelta)}` : formatExact(snap.viewDelta) }}
+                          </span>
+                          <span v-else class="em-text-muted">—</span>
+                        </td>
+                        <td class="text-right">
+                          <span
+                            v-if="snap.measuredVph !== null"
+                            class="em-font-bold"
+                            :class="isSnapOverThreshold(snap.measuredVph) ? 'em-text-rose' : ''"
+                          >
+                            {{ formatExact(snap.measuredVph) }}
+                          </span>
+                          <span v-else class="em-text-muted">Mốc đầu</span>
+                        </td>
+                        <td class="text-right">
+                          <span
+                            v-if="getSnapRatio(snap.measuredVph) !== null"
+                            class="em-pill-pct"
+                            :class="isSnapOverThreshold(snap.measuredVph) ? 'is-over' : ''"
+                          >
+                            {{ getSnapRatio(snap.measuredVph) }}%
+                          </span>
+                          <span v-else class="em-text-muted">—</span>
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div v-if="detail.snapshots.length > snapshotLimit" class="em-table-more">
+                  <button type="button" class="em-btn em-btn--ghost-sm" @click="snapshotLimit += 50">
+                    Xem thêm ({{ detail.snapshots.length - snapshotLimit }} mốc cũ hơn)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Switch to AI CTA -->
+              <button
+                type="button"
+                class="em-drawer__ai-cta"
+                @click="activeTab = 'ai'"
+              >
+                <svg class="em-ai-sparkle-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                </svg>
+                <span>Mở Trợ Lý AI Bóc Tách Video Này</span>
+              </button>
+            </template>
+          </div>
+
+          <!-- TAB 2: AI ASSISTANT -->
+          <div v-else class="em-drawer__stack">
+            <!-- Analyzing Skeleton -->
+            <div v-if="aiLoading" class="em-drawer__ai-loading">
+              <div class="em-drawer__ai-loading-head">
+                <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                </svg>
+                <span>AI đang bóc tách góc tiếp cận, đề xuất tiêu đề, thumbnail & hook mở đầu...</span>
+              </div>
+              <div class="em-skel em-skel--block skeleton-shimmer"></div>
+              <div class="em-skel em-skel--chart skeleton-shimmer"></div>
+              <div class="em-skel em-skel--block skeleton-shimmer"></div>
+            </div>
+
+            <!-- AI Error -->
+            <div v-else-if="aiError && !currentAnalysis" class="em-drawer__error">
+              <div class="em-drawer__error-title">Không thể phân tích AI</div>
+              <div class="em-drawer__error-desc">{{ aiError }}</div>
+              <button type="button" class="em-btn em-btn--violet" @click="runAiAnalysis()">
+                Thử phân tích lại
+              </button>
+            </div>
+
+            <!-- Ready to Analyze -->
+            <div v-else-if="!currentAnalysis" class="em-drawer__ai-ready">
+              <div class="em-drawer__ai-icon-box">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                </svg>
+              </div>
+              <h3 class="em-drawer__ai-ready-title font-display">Sẵn sàng bóc tách video đối thủ</h3>
+              <p class="em-drawer__ai-ready-desc">
+                Gọi Trợ Lý AI phân tích dữ liệu thật của video này để rút ra góc tiếp cận, lý do thu hút, đề xuất tiêu đề mới, concept Thumbnail 16:9 và Hook 0–5 giây đầu.
+              </p>
+              <button type="button" class="em-btn em-btn--violet-lg" @click="runAiAnalysis()">
+                Bắt đầu phân tích AI
+              </button>
+            </div>
+
+            <!-- AI Results -->
+            <template v-else>
+              <div class="em-ai-toolbar">
+                <button
+                  type="button"
+                  class="em-btn em-btn--ghost-sm"
+                  @click="runAiAnalysis()"
+                  title="Phân tích lại"
+                >
+                  Phân tích lại
+                </button>
+                <button
+                  type="button"
+                  class="em-btn em-btn--secondary-sm"
+                  @click="copyFullAnalysis"
+                >
+                  Sao chép toàn bộ
+                </button>
+              </div>
+
+              <!-- Summary & Angle -->
+              <div class="em-drawer__card em-drawer__stack-sm">
+                <div>
+                  <div class="em-ai-kicker em-text-violet">Tóm tắt & Góc tiếp cận</div>
+                  <p class="em-ai-para">{{ currentAnalysis.summary }}</p>
+                  <p class="em-ai-para em-ai-para--muted">{{ currentAnalysis.content_angle }}</p>
+                </div>
+                <div
+                  v-if="currentAnalysis.why_it_may_attract_attention?.length"
+                  class="em-ai-divider"
+                >
+                  <div class="em-ai-kicker em-text-emerald">Yếu tố thu hút người xem</div>
+                  <ul class="em-ai-list">
+                    <li v-for="(reason, idx) in currentAnalysis.why_it_may_attract_attention" :key="idx">
+                      {{ reason }}
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              <!-- Title Suggestions -->
+              <div class="em-drawer__card em-drawer__stack-sm">
+                <div class="em-ai-kicker">Gợi ý Tiêu đề mới ({{ currentAnalysis.title_ideas.length }})</div>
+                <div
+                  v-for="(title, idx) in currentAnalysis.title_ideas"
+                  :key="idx"
+                  class="em-ai-item-row"
+                >
+                  <span class="em-ai-item-text">
+                    <b class="em-text-violet">#{{ idx + 1 }}</b> {{ title }}
+                  </span>
+                  <button
+                    type="button"
+                    class="em-copy-btn"
+                    @click="copySnippet(title, `Đã sao chép tiêu đề #${idx + 1}`)"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+
+              <!-- Thumbnail Concepts -->
+              <div class="em-drawer__card em-drawer__stack-sm">
+                <div class="em-ai-kicker em-text-amber">Concept Thumbnail 16:9 đề xuất</div>
+                <div
+                  v-for="(thumb, idx) in currentAnalysis.thumbnail_concepts"
+                  :key="idx"
+                  class="em-ai-thumb-box"
+                >
+                  <div class="em-ai-thumb-head">
+                    <span class="em-ai-thumb-idx">Concept #{{ idx + 1 }}</span>
+                    <button
+                      type="button"
+                      class="em-copy-btn"
+                      @click="copySnippet(`${thumb.concept} | Hình ảnh: ${thumb.visual_focus} | Chữ: ${thumb.text_overlay}`, `Đã sao chép Concept #${idx + 1}`)"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                  <p class="em-ai-para">{{ thumb.concept }}</p>
+                  <div class="em-ai-thumb-meta">
+                    <span><b>Trọng tâm:</b> {{ thumb.visual_focus }}</span>
+                    <span><b>Chữ overlay:</b> "{{ thumb.text_overlay }}"</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Hooks -->
+              <div class="em-drawer__card em-drawer__card--violet em-drawer__stack-sm">
+                <div class="em-ai-kicker em-text-violet">Hook mở đầu (0–5 giây đầu)</div>
+                <div
+                  v-for="(hook, idx) in currentAnalysis.hook_ideas"
+                  :key="idx"
+                  class="em-ai-item-row"
+                >
+                  <span class="em-ai-item-text em-italic">"{{ hook }}"</span>
+                  <button
+                    type="button"
+                    class="em-copy-btn"
+                    @click="copySnippet(hook, `Đã sao chép Hook #${idx + 1}`)"
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+
+              <!-- Originality Note -->
+              <div v-if="currentAnalysis.originality_note" class="em-drawer__card em-ai-note">
+                <div class="em-ai-kicker">Lưu ý tính nguyên bản</div>
+                <p class="em-ai-para">{{ currentAnalysis.originality_note }}</p>
+              </div>
+
+              <!-- Push to Production CTA -->
+              <button
+                type="button"
+                class="em-drawer__prod-cta"
+                :class="{ 'is-saved': isInProduction }"
+                :disabled="pushingToProduction || isInProduction"
+                @click="handlePushAiToProduction()"
+              >
+                <svg v-if="!isInProduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                </svg>
+                <span v-if="isInProduction">✓ Đã có trong Tiến Độ Sản Xuất</span>
+                <span v-else-if="pushingToProduction">Đang đẩy vào Tiến Độ Sản Xuất...</span>
+                <span v-else>Đẩy sang Tiến Độ Sản Xuất</span>
+              </button>
+            </template>
+          </div>
+        </div>
+      </aside>
+    </transition>
+
+    <AccessKeyPromptModal
+      v-model="showAccessKeyModal"
+      :initial-error="accessKeyError"
+      @confirmed="onAccessKeyConfirmed"
+    />
+  </teleport>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
+import { useToast } from '@/composables/useToast';
+import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
+import { videoService } from '@/services/video-service';
+import { aiContentService, deriveThumbnailUrl } from '@/services/ai-content-service';
+import { productionService, AccessKeyRequiredError } from '@/services/production-service';
+import type { VideoDetail, VideoListItem } from '@/types/video';
+import type { AiContentAnalysis } from '@/types/ai-content';
+
+type ChartRange = '24h' | '7d' | 'all';
+
+const props = defineProps<{
+  videoId: string | null;
+  initialTab?: 'vph' | 'ai';
+  previewVideo?: VideoListItem | null;
+  inProductionIds?: Set<string>;
+}>();
+
+const emit = defineEmits<{
+  (e: 'close'): void;
+  (e: 'added-to-production', videoId: string): void;
+}>();
+
+const { showToast } = useToast();
+const { incrementProductionBadgeCount } = useWorkspaceBadges();
+
+const activeTab = ref<'vph' | 'ai'>('vph');
+const detail = ref<VideoDetail | null>(null);
+const loadingDetail = ref(false);
+const detailError = ref<string | null>(null);
+
+const chartRange = ref<ChartRange>('24h');
+const snapshotLimit = ref(30);
+const chartWrapRef = ref<HTMLElement | null>(null);
+const hoverIdx = ref<number | null>(null);
+
+const aiCache = ref<Record<string, AiContentAnalysis>>({});
+const aiLoading = ref(false);
+const aiError = ref<string | null>(null);
+
+const pushingToProduction = ref(false);
+const localAddedIds = ref<Set<string>>(new Set());
+
+const showAccessKeyModal = ref(false);
+const accessKeyError = ref<string | null>(null);
+const pendingAction = ref<'ai' | 'production' | null>(null);
+
+const isOpen = computed(() => Boolean(props.videoId));
+
+const currentAnalysis = computed<AiContentAnalysis | null>(() => {
+  if (!props.videoId) return null;
+  return aiCache.value[props.videoId] || null;
+});
+
+const isInProduction = computed(() => {
+  if (!props.videoId) return false;
+  return Boolean(props.inProductionIds?.has(props.videoId) || localAddedIds.value.has(props.videoId));
+});
+
+const channelName = computed(() => {
+  return detail.value?.channel.name || props.previewVideo?.channel.name || 'Kênh đối thủ';
+});
+
+const youtubeUrl = computed(() => {
+  if (detail.value?.url) return detail.value.url;
+  if (props.previewVideo?.url) return props.previewVideo.url;
+  const ytId = detail.value?.youtubeVideoId || props.previewVideo?.youtubeVideoId;
+  return ytId ? `https://www.youtube.com/watch?v=${ytId}` : null;
+});
+
+const resolvedThumbUrl = computed(() => {
+  return deriveThumbnailUrl(
+    detail.value?.thumbnailUrl || props.previewVideo?.thumbnailUrl,
+    detail.value?.youtubeVideoId || props.previewVideo?.youtubeVideoId
+  );
+});
+
+const publishedRelative = computed(() => {
+  const iso = detail.value?.publishedAt || props.previewVideo?.publishedAt;
+  if (!iso) return 'Chưa rõ';
+  const diff = Date.now() - new Date(iso).getTime();
+  if (isNaN(diff) || diff < 0) return 'Vừa đăng';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${Math.max(1, mins)} phút trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  return `${Math.floor(hours / 24)} ngày trước`;
+});
+
+const thresholdPct = computed<number | null>(() => {
+  const vph = detail.value?.latestMeasuredVph;
+  const thr = detail.value?.channel.alertVphThreshold;
+  if (vph === null || vph === undefined || !thr || thr <= 0) return null;
+  return Math.round((vph / thr) * 100);
+});
+
+const isOverThreshold = computed(() => {
+  const vph = detail.value?.latestMeasuredVph;
+  const thr = detail.value?.channel.alertVphThreshold;
+  return Boolean(vph !== null && vph !== undefined && thr && thr > 0 && vph >= thr);
+});
+
+const alertStatusShort = computed(() => {
+  switch (detail.value?.alert?.status) {
+    case 'sent':
+      return 'Discord: Đã gửi';
+    case 'pending':
+      return 'Discord: Chờ gửi';
+    case 'sending':
+      return 'Discord: Đang gửi';
+    case 'failed':
+      return 'Discord: Lỗi gửi';
+    default:
+      return 'Chưa cảnh báo';
+  }
+});
+
+const visibleSnapshots = computed(() => {
+  const snaps = detail.value?.snapshots || [];
+  return snaps.slice(0, snapshotLimit.value);
+});
+
+// Chart geometry
+const chartW = 560;
+const chartH = 190;
+const chartPadX = 44;
+const chartPadRight = 14;
+const chartPadY = 24;
+
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  if (pts.length === 2) return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
+
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function downsampleMeasured<T extends { measuredVph: number | null }>(list: T[], maxPts = 36): T[] {
+  if (list.length <= maxPts) return list;
+  const result: T[] = [list[0]];
+  const bucketCount = maxPts - 2;
+  const inner = list.slice(1, list.length - 1);
+  const bucketSize = inner.length / bucketCount;
+
+  for (let b = 0; b < bucketCount; b++) {
+    const start = Math.floor(b * bucketSize);
+    const end = Math.max(start + 1, Math.floor((b + 1) * bucketSize));
+    let best = inner[start];
+    for (let i = start + 1; i < end && i < inner.length; i++) {
+      if ((inner[i].measuredVph ?? 0) > (best.measuredVph ?? 0)) {
+        best = inner[i];
+      }
+    }
+    if (best) result.push(best);
+  }
+  result.push(list[list.length - 1]);
+  return result;
+}
+
+const chartData = computed(() => {
+  const snaps = detail.value?.snapshots || [];
+  const chronological = [...snaps]
+    .filter((s) => s.measuredVph !== null && s.measuredVph !== undefined)
+    .sort((a, b) => new Date(a.checkedAt).getTime() - new Date(b.checkedAt).getTime());
+
+  if (chronological.length === 0) {
+    return { points: [], linePath: '', areaPath: '', thresholdY: null, maxY: 0, rawCount: 0, xTicks: [] };
+  }
+
+  const latestMs = new Date(chronological[chronological.length - 1].checkedAt).getTime();
+  let scoped = chronological;
+  if (chartRange.value === '24h') {
+    scoped = chronological.filter((s) => new Date(s.checkedAt).getTime() >= latestMs - 24 * 3600 * 1000);
+  } else if (chartRange.value === '7d') {
+    scoped = chronological.filter((s) => new Date(s.checkedAt).getTime() >= latestMs - 7 * 24 * 3600 * 1000);
+  }
+
+  const rawCount = scoped.length;
+  const sampled = downsampleMeasured(scoped, 36);
+  const thr = detail.value?.channel.alertVphThreshold ?? null;
+  const maxY = Math.max(...sampled.map((s) => s.measuredVph || 0), thr || 0, 1) * 1.15;
+  const usableH = chartH - chartPadY * 2;
+  const usableW = chartW - chartPadX - chartPadRight;
+
+  const points = sampled.map((s, i) => {
+    const vph = s.measuredVph || 0;
+    const x = sampled.length === 1 ? chartPadX + usableW / 2 : chartPadX + (i / (sampled.length - 1)) * usableW;
+    const y = chartH - chartPadY - (vph / maxY) * usableH;
+    return {
+      id: s.id,
+      x,
+      y,
+      vph,
+      checkedAt: s.checkedAt,
+      viewCount: s.viewCount,
+      viewDelta: s.viewDelta,
+    };
+  });
+
+  const linePath = buildSmoothPath(points);
+  const areaPath =
+    points.length >= 2
+      ? `${linePath} L ${points[points.length - 1].x.toFixed(1)} ${chartH - chartPadY} L ${points[0].x.toFixed(1)} ${chartH - chartPadY} Z`
+      : '';
+  const thresholdY = thr && thr > 0 ? chartH - chartPadY - (thr / maxY) * usableH : null;
+
+  // Sparse 3 X-axis labels (start, mid, end)
+  const xTicks: Array<{ x: number; label: string; anchor: 'start' | 'middle' | 'end' }> = [];
+  if (points.length >= 2) {
+    const formatTick = (iso: string) => {
+      const d = new Date(iso);
+      return chartRange.value === '24h'
+        ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+        : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+    const midIdx = Math.floor((points.length - 1) / 2);
+    xTicks.push({ x: points[0].x, label: formatTick(points[0].checkedAt), anchor: 'start' });
+    if (points.length >= 4) {
+      xTicks.push({ x: points[midIdx].x, label: formatTick(points[midIdx].checkedAt), anchor: 'middle' });
+    }
+    xTicks.push({
+      x: points[points.length - 1].x,
+      label: formatTick(points[points.length - 1].checkedAt),
+      anchor: 'end',
+    });
+  }
+
+  return { points, linePath, areaPath, thresholdY, maxY, rawCount, xTicks };
+});
+
+const hoveredPoint = computed(() => {
+  if (hoverIdx.value === null) return null;
+  return chartData.value.points[hoverIdx.value] || null;
+});
+
+const tooltipStyle = computed(() => {
+  const pt = hoveredPoint.value;
+  if (!pt) return {};
+  const pctLeft = Math.min(72, Math.max(8, (pt.x / chartW) * 100));
+  return { left: `${pctLeft}%` };
+});
+
+function onChartPointerMove(e: PointerEvent) {
+  const wrap = chartWrapRef.value;
+  const pts = chartData.value.points;
+  if (!wrap || pts.length < 2) return;
+
+  const rect = wrap.getBoundingClientRect();
+  const relX = ((e.clientX - rect.left) / rect.width) * chartW;
+  let nearestIdx = 0;
+  let minDist = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const dist = Math.abs(pts[i].x - relX);
+    if (dist < minDist) {
+      minDist = dist;
+      nearestIdx = i;
+    }
+  }
+  hoverIdx.value = nearestIdx;
+}
+
+async function loadDetail() {
+  const id = props.videoId;
+  if (!id) return;
+
+  loadingDetail.value = true;
+  detailError.value = null;
+  try {
+    const data = await videoService.fetchVideoDetail(id);
+    if (props.videoId === id) {
+      detail.value = data;
+      // Pick best initial chart range: prefer 24h, fall back to 7d / all if < 2 points in 24h
+      const measured = data.snapshots
+        .filter((s) => s.measuredVph !== null)
+        .sort((a, b) => new Date(a.checkedAt).getTime() - new Date(b.checkedAt).getTime());
+      if (measured.length >= 2) {
+        const latestMs = new Date(measured[measured.length - 1].checkedAt).getTime();
+        const count24h = measured.filter((s) => new Date(s.checkedAt).getTime() >= latestMs - 24 * 3600 * 1000).length;
+        const count7d = measured.filter((s) => new Date(s.checkedAt).getTime() >= latestMs - 7 * 24 * 3600 * 1000).length;
+        if (count24h >= 2) chartRange.value = '24h';
+        else if (count7d >= 2) chartRange.value = '7d';
+        else chartRange.value = 'all';
+      } else {
+        chartRange.value = '24h';
+      }
+    }
+    const existingProdId = await productionService.checkVideoInProduction(id);
+    if (existingProdId) {
+      localAddedIds.value.add(id);
+    }
+  } catch (err: any) {
+    if (props.videoId === id) {
+      detailError.value = err?.message || 'Không thể tải dữ liệu chi tiết video.';
+    }
+  } finally {
+    if (props.videoId === id) {
+      loadingDetail.value = false;
+    }
+  }
+}
+
+async function runAiAnalysis(explicitKey?: string) {
+  const id = props.videoId;
+  if (!id || aiLoading.value) return;
+
+  aiLoading.value = true;
+  aiError.value = null;
+  accessKeyError.value = null;
+
+  try {
+    const result = await aiContentService.analyzeVideoContent(id, explicitKey);
+    aiCache.value = { ...aiCache.value, [id]: result };
+    showToast('AI đã phân tích xong ý tưởng video!', 'success');
+  } catch (err: any) {
+    if (err instanceof AccessKeyRequiredError) {
+      pendingAction.value = 'ai';
+      accessKeyError.value = err.message;
+      showAccessKeyModal.value = true;
+    } else {
+      aiError.value = err?.message || 'Không thể phân tích video lúc này.';
+    }
+  } finally {
+    aiLoading.value = false;
+  }
+}
+
+async function handlePushAiToProduction(explicitKey?: string) {
+  const id = props.videoId;
+  const analysis = currentAnalysis.value;
+  if (!id || !analysis || pushingToProduction.value || isInProduction.value) return;
+
+  pushingToProduction.value = true;
+  accessKeyError.value = null;
+  try {
+    const title = analysis.title_ideas?.[0] || detail.value?.title || props.previewVideo?.title || 'Ý tưởng video mới';
+    const notesParts = [
+      `Góc tiếp cận: ${analysis.content_angle}`,
+      analysis.hook_ideas?.[0] ? `Hook 0-5s: "${analysis.hook_ideas[0]}"` : '',
+      analysis.thumbnail_concepts?.[0]
+        ? `Thumbnail: ${analysis.thumbnail_concepts[0].concept} (Chữ: "${analysis.thumbnail_concepts[0].text_overlay}")`
+        : '',
+    ].filter(Boolean);
+
+    await productionService.createProductionItem(
+      {
+        sourceVideoId: id,
+        workingTitle: title,
+        priority: 'high',
+        notes: notesParts.join('\n'),
+      },
+      explicitKey
+    );
+
+    localAddedIds.value.add(id);
+    incrementProductionBadgeCount();
+    emit('added-to-production', id);
+    showToast('Đã đẩy ý tưởng vào Tiến Độ Sản Xuất!', 'success');
+  } catch (err: any) {
+    if (err instanceof AccessKeyRequiredError) {
+      pendingAction.value = 'production';
+      accessKeyError.value = err.message;
+      showAccessKeyModal.value = true;
+    } else {
+      showToast(err?.message || 'Không thể thêm vào Tiến Độ Sản Xuất.', 'error');
+    }
+  } finally {
+    pushingToProduction.value = false;
+  }
+}
+
+function onAccessKeyConfirmed(key: string) {
+  showAccessKeyModal.value = false;
+  const action = pendingAction.value;
+  pendingAction.value = null;
+  if (action === 'ai') {
+    runAiAnalysis(key);
+  } else if (action === 'production') {
+    handlePushAiToProduction(key);
+  }
+}
+
+async function copySnippet(text: string, msg: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(msg, 'success');
+  } catch {
+    showToast('Không thể sao chép vào clipboard.', 'error');
+  }
+}
+
+async function copyFullAnalysis() {
+  if (!currentAnalysis.value) return;
+  const formatted = aiContentService.formatAnalysisToPlainText(
+    currentAnalysis.value,
+    detail.value?.title || props.previewVideo?.title || '',
+    channelName.value
+  );
+  await copySnippet(formatted, 'Đã sao chép toàn bộ bản phân tích AI!');
+}
+
+function handleClose() {
+  emit('close');
+}
+
+function handleEsc(e: KeyboardEvent) {
+  if (e.key === 'Escape' && isOpen.value && !showAccessKeyModal.value) {
+    handleClose();
+  }
+}
+
+watch(
+  () => props.videoId,
+  (newId) => {
+    if (newId) {
+      detail.value = null;
+      detailError.value = null;
+      aiError.value = null;
+      hoverIdx.value = null;
+      snapshotLimit.value = 30;
+      activeTab.value = props.initialTab || 'vph';
+      loadDetail();
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => props.initialTab,
+  (tab) => {
+    if (tab && props.videoId) {
+      activeTab.value = tab;
+    }
+  }
+);
+
+watch(chartRange, () => {
+  hoverIdx.value = null;
+});
+
+onMounted(() => {
+  window.addEventListener('keydown', handleEsc);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleEsc);
+});
+
+function formatExact(val: number): string {
+  return Math.round(val).toLocaleString('vi-VN');
+}
+
+function formatCompact(val: number): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.0', '')}M`;
+  if (val >= 1_000) return `${(val / 1_000).toFixed(1).replace('.0', '')}K`;
+  return String(Math.round(val));
+}
+
+function formatVphLabel(vph: number | null | undefined): string {
+  if (vph === null || vph === undefined) return 'Chưa đủ dữ liệu';
+  return `${formatCompact(vph)} VPH`;
+}
+
+function formatVnDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return iso;
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function isSnapOverThreshold(vph: number | null): boolean {
+  const thr = detail.value?.channel.alertVphThreshold;
+  return Boolean(vph !== null && thr && thr > 0 && vph >= thr);
+}
+
+function getSnapRatio(vph: number | null): number | null {
+  const thr = detail.value?.channel.alertVphThreshold;
+  if (vph === null || !thr || thr <= 0) return null;
+  return Math.round((vph / thr) * 100);
+}
+</script>
+
+<style scoped>
+.em-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(2px);
+}
+
+.em-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 55;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  max-width: 672px;
+  background: var(--em-drawer-bg);
+  color: var(--em-text);
+  border-left: 1px solid var(--em-border);
+  box-shadow: var(--em-shadow-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.em-drawer__sticky-top {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  flex-shrink: 0;
+  background: var(--em-drawer-bg);
+}
+
+.em-drawer__header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--em-border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.em-drawer__header-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.em-drawer__subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+.em-drawer__channel {
+  font-weight: 600;
+  color: var(--em-text);
+}
+
+.em-drawer__yt-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--em-accent-rose);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.em-drawer__yt-link:hover {
+  text-decoration: underline;
+}
+
+.em-drawer__yt-link svg {
+  width: 12px;
+  height: 12px;
+}
+
+.em-drawer__title {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.em-drawer__close {
+  padding: 8px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--em-text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.em-drawer__close:hover {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+}
+
+.em-drawer__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.em-drawer__tabs {
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--em-border);
+  display: flex;
+  gap: 24px;
+  background: var(--em-surface-elevated);
+}
+
+[data-theme="dark"] .em-drawer__tabs {
+  background: rgba(17, 17, 20, 0.72);
+}
+
+.em-drawer__tab {
+  padding: 0 0 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--em-text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.em-drawer__tab:hover {
+  color: var(--em-text);
+}
+
+.em-drawer__tab.is-active-vph {
+  font-weight: 600;
+  color: var(--em-text);
+  border-bottom-color: var(--em-text);
+}
+
+.em-drawer__tab.is-active-ai {
+  font-weight: 600;
+  color: var(--em-accent-violet);
+  border-bottom-color: var(--em-accent-violet);
+}
+
+.em-ai-sparkle,
+.em-ai-sparkle-white {
+  width: 15px;
+  height: 15px;
+}
+
+.em-ai-sparkle {
+  color: var(--em-accent-violet);
+}
+
+.em-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.em-drawer__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.em-drawer__stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Compact Horizontal 16:9 Media Card */
+.em-drawer__media-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+}
+
+@media (min-width: 520px) {
+  .em-drawer__media-card {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+}
+
+.em-drawer__thumb-box {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+  flex-shrink: 0;
+}
+
+@media (min-width: 520px) {
+  .em-drawer__thumb-box {
+    width: 192px;
+  }
+}
+
+.em-drawer__thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.em-drawer__thumb-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+.em-drawer__media-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.em-drawer__media-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.em-drawer__vph-pill {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--em-text);
+}
+
+.em-drawer__vph-pill.is-hot {
+  background: var(--em-accent-rose-soft);
+  border-color: rgba(244, 63, 94, 0.35);
+  color: var(--em-accent-rose);
+}
+
+.em-drawer__media-stats {
+  font-size: 12px;
+  color: var(--em-text-muted);
+  line-height: 1.5;
+}
+
+.em-drawer__media-stats b {
+  color: var(--em-text);
+}
+
+/* KPI Strip */
+.em-drawer__kpis {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .em-drawer__kpis {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.em-drawer__kpi {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+}
+
+.em-drawer__kpi-label {
+  font-size: 11px;
+  color: var(--em-text-muted);
+}
+
+.em-drawer__kpi-val {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* Cards & Chart */
+.em-drawer__card {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+}
+
+.em-drawer__card--violet {
+  background: rgba(139, 92, 246, 0.06);
+  border-color: rgba(139, 92, 246, 0.28);
+}
+
+.em-chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.em-drawer__card-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--em-text-muted);
+}
+
+.em-chart-sub {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--em-text-muted);
+}
+
+.em-chart-ranges {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+}
+
+.em-range-btn {
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--em-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.em-range-btn.is-active {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  box-shadow: var(--em-shadow-xs);
+}
+
+.em-chart-wrap {
+  position: relative;
+  width: 100%;
+  cursor: crosshair;
+}
+
+.em-chart-svg {
+  width: 100%;
+  height: 190px;
+  overflow: visible;
+  display: block;
+}
+
+.em-chart-gridline {
+  stroke: var(--em-border);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.em-chart-baseline {
+  stroke: var(--em-border-solid);
+  stroke-width: 1;
+}
+
+.em-chart-crosshair {
+  stroke: var(--em-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.em-chart-threshold-label {
+  fill: #10B981;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.em-chart-axis-label {
+  fill: var(--em-text-muted);
+  font-size: 10px;
+}
+
+.em-chart-tooltip {
+  position: absolute;
+  top: 8px;
+  transform: translateX(-25%);
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border-strong);
+  box-shadow: var(--em-shadow-sm);
+  font-size: 11px;
+  pointer-events: none;
+  z-index: 5;
+  min-width: 150px;
+}
+
+.em-chart-tooltip__time {
+  font-weight: 700;
+  color: var(--em-text);
+  margin-bottom: 4px;
+}
+
+.em-chart-tooltip__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--em-text-muted);
+  line-height: 1.5;
+}
+
+.em-chart-tooltip__row b {
+  color: var(--em-text);
+}
+
+.em-chart-empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+/* Snapshot Table */
+.em-drawer__table-card {
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  overflow: hidden;
+}
+
+.em-drawer__table-head {
+  padding: 10px 16px;
+  background: var(--em-surface-elevated);
+  border-bottom: 1px solid var(--em-border);
+  font-size: 12px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.em-drawer__table-count {
+  font-size: 11px;
+  color: var(--em-text-muted);
+}
+
+.em-table-scroll {
+  overflow-x: auto;
+  max-height: 290px;
+  background: var(--em-surface);
+}
+
+.em-snap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+  background: var(--em-surface);
+}
+
+.em-snap-table th {
+  padding: 9px 12px;
+  color: var(--em-text-muted);
+  font-weight: 600;
+  border-bottom: 1px solid var(--em-border);
+  background: var(--em-drawer-bg);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.em-snap-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--em-border);
+}
+
+.em-snap-table tr:last-child td {
+  border-bottom: none;
+}
+
+.em-table-more {
+  padding: 8px 12px;
+  border-top: 1px solid var(--em-border);
+  text-align: center;
+  background: var(--em-surface);
+}
+
+.em-snap-time {
+  font-weight: 500;
+}
+
+.text-right {
+  text-align: right;
+}
+
+.em-pill-pct {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+}
+
+.em-pill-pct.is-over {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+}
+
+.em-alert-chip {
+  padding: 3px 9px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+}
+
+.em-alert-chip.is-sent {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+}
+
+.em-alert-chip.is-pending,
+.em-alert-chip.is-sending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #F59E0B;
+}
+
+.em-alert-chip.is-failed {
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
+}
+
+/* Buttons */
+.em-drawer__ai-cta {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: none;
+  background: #7C3AED;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 150ms ease;
+}
+
+.em-drawer__ai-cta:hover {
+  background: #6D28D9;
+}
+
+.em-drawer__prod-cta {
+  width: 100%;
+  padding: 13px 16px;
+  border-radius: 12px;
+  border: none;
+  background: #059669;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.em-drawer__prod-cta:hover:not(:disabled) {
+  background: #10B981;
+}
+
+.em-drawer__prod-cta svg {
+  width: 16px;
+  height: 16px;
+}
+
+.em-drawer__prod-cta.is-saved {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  cursor: default;
+}
+
+/* AI Tab */
+.em-drawer__ai-ready {
+  padding: 48px 16px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.em-drawer__ai-icon-box {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--em-accent-violet-soft);
+  color: var(--em-accent-violet);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.em-drawer__ai-icon-box svg {
+  width: 24px;
+  height: 24px;
+}
+
+.em-drawer__ai-ready-title {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.em-drawer__ai-ready-desc {
+  font-size: 12px;
+  color: var(--em-text-muted);
+  max-width: 360px;
+  line-height: 1.5;
+}
+
+.em-btn {
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--em-border);
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.em-btn--secondary,
+.em-btn--secondary-sm {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+}
+
+.em-btn--ghost-sm {
+  background: transparent;
+  color: var(--em-text-muted);
+}
+
+.em-btn--ghost-sm:hover {
+  color: var(--em-text);
+  background: var(--em-surface-elevated);
+}
+
+.em-btn--violet,
+.em-btn--violet-lg {
+  background: #7C3AED;
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+.em-btn--violet-lg {
+  padding: 10px 20px;
+  font-size: 13px;
+}
+
+.em-drawer__ai-loading {
+  padding: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.em-drawer__ai-loading-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--em-accent-violet);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.em-drawer__ai-loading-head svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.em-ai-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.em-ai-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--em-text-muted);
+  margin-bottom: 4px;
+}
+
+.em-ai-para {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--em-text);
+}
+
+.em-ai-para--muted {
+  color: var(--em-text-secondary);
+  margin-top: 6px;
+}
+
+.em-ai-divider {
+  padding-top: 12px;
+  border-top: 1px solid var(--em-border);
+}
+
+.em-ai-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--em-text-secondary);
+}
+
+.em-ai-item-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+}
+
+.em-ai-item-text {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+
+.em-copy-btn {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.em-copy-btn:hover {
+  background: var(--em-surface-hover);
+}
+
+.em-ai-thumb-box {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.em-ai-thumb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.em-ai-thumb-idx {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--em-accent-amber);
+}
+
+.em-ai-thumb-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--em-text-secondary);
+}
+
+.em-ai-note {
+  background: var(--em-surface-elevated);
+}
+
+.em-drawer__error {
+  padding: 28px 16px;
+  border-radius: 16px;
+  background: var(--em-surface);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.em-drawer__error-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--em-accent-rose);
+}
+
+.em-drawer__error-desc {
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+/* Colors & Helpers */
+.em-text-rose {
+  color: var(--em-accent-rose);
+}
+
+.em-text-emerald {
+  color: var(--em-accent-emerald);
+}
+
+.em-text-violet {
+  color: var(--em-accent-violet);
+}
+
+.em-text-amber {
+  color: var(--em-accent-amber);
+}
+
+.em-text-muted {
+  color: var(--em-text-muted);
+}
+
+.em-font-bold {
+  font-weight: 700;
+}
+
+.em-italic {
+  font-style: italic;
+}
+
+/* Skeletons */
+.em-skel {
+  border-radius: 14px;
+}
+
+.em-skel--media {
+  height: 128px;
+}
+
+.em-skel--kpi {
+  height: 68px;
+}
+
+.em-skel--chart {
+  height: 190px;
+}
+
+.em-skel--block {
+  height: 96px;
+}
+
+.em-spin {
+  animation: em-spin-kf 0.9s linear infinite;
+}
+
+@keyframes em-spin-kf {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Slide & Fade Transitions */
+.em-drawer-fade-enter-active,
+.em-drawer-fade-leave-active {
+  transition: opacity 220ms ease;
+}
+
+.em-drawer-fade-enter-from,
+.em-drawer-fade-leave-to {
+  opacity: 0;
+}
+
+.em-drawer-slide-enter-active,
+.em-drawer-slide-leave-active {
+  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.em-drawer-slide-enter-from,
+.em-drawer-slide-leave-to {
+  transform: translateX(100%);
+}
+</style>

@@ -132,33 +132,31 @@ describe('FINAL REVIEW FIX — App Integrity & Cross-Wave Regressions', () => {
     });
   });
 
- // 2. App Shell Fake Status Removal
- describe('2. App Shell Clean-up — Xoa fake status va live indicator gia', () => {
- it('2.1 AppLayout.vue khong chua LIVE SIGNAL hay He thong san sang', () => {
- const appLayoutPath = path.resolve(__dirname, '../src/layouts/AppLayout.vue');
- const content = fs.readFileSync(appLayoutPath, 'utf-8');
+  // 2. App Shell Fake Status Removal
+  describe('2. App Shell Clean-up — Xoa fake status va live indicator gia', () => {
+    it('2.1 AppLayout.vue khong chua LIVE SIGNAL hay He thong san sang', () => {
+      const appLayoutPath = path.resolve(__dirname, '../src/layouts/AppLayout.vue');
+      const content = fs.readFileSync(appLayoutPath, 'utf-8');
 
- expect(content.includes('LIVE SIGNAL')).toBe(false);
- expect(content.includes('Hệ thống sẵn sàng')).toBe(false);
- expect(content.includes('workspace-mode-badge')).toBe(true);
- });
+      expect(content.includes('LIVE SIGNAL')).toBe(false);
+      expect(content.includes('Hệ thống sẵn sàng')).toBe(false);
+      expect(content.includes('em-navbar')).toBe(true);
+    });
 
- it('2.2 MobileNavDrawer.vue khong chua He thong san sang hay v1.1 Live', () => {
- const mobileDrawerPath = path.resolve(__dirname, '../src/components/ui/MobileNavDrawer.vue');
- const content = fs.readFileSync(mobileDrawerPath, 'utf-8');
+    it('2.2 MobileNavDrawer.vue khong chua He thong san sang hay v1.1 Live', () => {
+      const mobileDrawerPath = path.resolve(__dirname, '../src/components/ui/MobileNavDrawer.vue');
+      const content = fs.readFileSync(mobileDrawerPath, 'utf-8');
 
- expect(content.includes('Hệ thống sẵn sàng')).toBe(false);
- expect(content.includes('v1.1 Live')).toBe(false);
- expect(content.includes('footer-brand')).toBe(true);
- });
+      expect(content.includes('Hệ thống sẵn sàng')).toBe(false);
+      expect(content.includes('v1.1 Live')).toBe(false);
+      expect(content.includes('footer-brand')).toBe(true);
+    });
 
- it('2.3 AppIntro.vue khong chua He thong san sang', () => {
- const introPath = path.resolve(__dirname, '../src/components/motion/AppIntro.vue');
- const content = fs.readFileSync(introPath, 'utf-8');
-
- expect(content.includes('Hệ thống sẵn sàng')).toBe(false);
- });
- });
+    it('2.3 AppIntro.vue đã được gỡ bỏ khỏi giao diện chính', () => {
+      const introPath = path.resolve(__dirname, '../src/components/motion/AppIntro.vue');
+      expect(fs.existsSync(introPath)).toBe(false);
+    });
+  });
 
  // 3. No Native alert()
  describe('3. Xoa hoan toan native alert() tren toan bo web', () => {

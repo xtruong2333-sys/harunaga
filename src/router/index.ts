@@ -1,78 +1,60 @@
 import { createRouter, createWebHistory, RouteRecordRaw } from 'vue-router';
+
+const SanVideoPage = () => import('@/pages/SanVideoPage.vue');
 const ChannelsPage = () => import('@/pages/ChannelsPage.vue');
-const VideosPage = () => import('@/pages/VideosPage.vue');
-const VideoDetailPage = () => import('@/pages/VideoDetailPage.vue');
-const OverviewPage = () => import('@/pages/OverviewPage.vue');
 const ChannelDetailPage = () => import('@/pages/ChannelDetailPage.vue');
-const OpportunityVideosPage = () => import('@/pages/OpportunityVideosPage.vue');
-const AiContentAssistantPage = () => import('@/pages/AiContentAssistantPage.vue');
 const ProductionPage = () => import('@/pages/ProductionPage.vue');
-const DataHealthPage = () => import('@/pages/DataHealthPage.vue');
-const ChannelComparisonPage = () => import('@/pages/ChannelComparisonPage.vue');
-const AlertHistoryPage = () => import('@/pages/AlertHistoryPage.vue');
-const NewVideosPage = () => import('@/pages/NewVideosPage.vue');
-const PublishingSchedulePage = () => import('@/pages/PublishingSchedulePage.vue');
-const ReportPage = () => import('@/pages/ReportPage.vue');
+const SystemPage = () => import('@/pages/SystemPage.vue');
 
 const routes: Array<RouteRecordRaw> = [
   {
     path: '/',
-    redirect: '/tong-quan',
+    redirect: '/san-video',
+  },
+  {
+    path: '/san-video',
+    name: 'SanVideo',
+    component: SanVideoPage,
+    meta: {
+      title: 'Săn Video — Bắt Bài Đối Thủ',
+      navTab: 'videos',
+    },
   },
   {
     path: '/tong-quan',
-    name: 'Overview',
-    component: OverviewPage,
-    meta: {
-      title: 'Tổng Quan — Bắt Bài Đối Thủ',
-    },
+    redirect: '/san-video',
   },
   {
     path: '/bao-cao',
-    name: 'Report',
-    component: ReportPage,
-    meta: {
-      title: 'Báo Cáo — Bắt Bài Đối Thủ',
-    },
-  },
-  {
-    path: '/video-moi-dang',
-    name: 'NewVideos',
-    component: NewVideosPage,
-    meta: {
-      title: 'Video Mới Đăng — Bắt Bài Đối Thủ',
-    },
+    redirect: '/san-video',
   },
   {
     path: '/video-tiem-nang',
-    name: 'OpportunityVideos',
-    component: OpportunityVideosPage,
-    meta: {
-      title: 'Video Tiềm Năng — Bắt Bài Đối Thủ',
-    },
+    redirect: '/san-video?tab=potential',
   },
   {
     path: '/videos',
-    name: 'Videos',
-    component: VideosPage,
-    meta: {
-      title: 'Video Đang Tăng — Bắt Bài Đối Thủ',
-    },
+    redirect: '/san-video?tab=velocity',
+  },
+  {
+    path: '/video-moi-dang',
+    redirect: '/san-video?tab=newest',
   },
   {
     path: '/videos/:id',
-    name: 'VideoDetail',
-    component: VideoDetailPage,
-    meta: {
-      title: 'Chi Tiết Video — Bắt Bài Đối Thủ',
-    },
+    redirect: (to) => `/san-video?video=${String(to.params.id)}&drawer=vph`,
+  },
+  {
+    path: '/tro-ly-noi-dung',
+    redirect: '/san-video',
   },
   {
     path: '/kenh-theo-doi',
     name: 'KenhTheoDoi',
     component: ChannelsPage,
     meta: {
-      title: 'Kênh Theo Dõi — Bắt Bài Đối Thủ',
+      title: 'Kênh Đối Thủ — Bắt Bài Đối Thủ',
+      navTab: 'channels',
     },
   },
   {
@@ -81,59 +63,42 @@ const routes: Array<RouteRecordRaw> = [
     component: ChannelDetailPage,
     meta: {
       title: 'Phân Tích Kênh — Bắt Bài Đối Thủ',
+      navTab: 'channels',
     },
   },
   {
     path: '/so-sanh-kenh',
-    name: 'ChannelComparison',
-    component: ChannelComparisonPage,
-    meta: {
-      title: 'So Sánh Kênh — Bắt Bài Đối Thủ',
-    },
+    redirect: '/kenh-theo-doi?subtab=compare',
   },
   {
     path: '/lich-dang-doi-thu',
-    name: 'PublishingSchedule',
-    component: PublishingSchedulePage,
-    meta: {
-      title: 'Lịch Đăng Của Đối Thủ — Bắt Bài Đối Thủ',
-    },
+    redirect: '/kenh-theo-doi?subtab=schedule',
   },
   {
     path: '/lich-su-canh-bao',
-    name: 'AlertHistory',
-    component: AlertHistoryPage,
-    meta: {
-      title: 'Lịch Sử Cảnh Báo — Bắt Bài Đối Thủ',
-    },
-  },
-  {
-    path: '/tro-ly-noi-dung',
-    name: 'AiContentAssistant',
-    component: AiContentAssistantPage,
-    meta: {
-      title: 'Trợ Lý Nội Dung AI — Bắt Bài Đối Thủ',
-    },
+    redirect: '/tinh-trang-du-lieu?subtab=alerts',
   },
   {
     path: '/tien-do-san-xuat',
     name: 'Production',
     component: ProductionPage,
     meta: {
-      title: 'Tiến Độ Sản Xuất — Bắt Bài Đối Thủ',
+      title: 'Sản Xuất — Bắt Bài Đối Thủ',
+      navTab: 'production',
     },
   },
   {
     path: '/tinh-trang-du-lieu',
-    name: 'DataHealth',
-    component: DataHealthPage,
+    name: 'System',
+    component: SystemPage,
     meta: {
-      title: 'Tình Trạng Dữ Liệu — Bắt Bài Đối Thủ',
+      title: 'Hệ Thống — Bắt Bài Đối Thủ',
+      navTab: 'system',
     },
   },
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/tong-quan',
+    redirect: '/san-video',
   },
 ];
 

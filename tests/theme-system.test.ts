@@ -16,11 +16,11 @@ describe('V1.1 Theme System — Light / Dark Mode', () => {
       expect(THEME_STORAGE_KEY).toBe('bbdt_theme');
     });
 
-    it('1.2 Default theme phải là "light" khi localStorage trống', () => {
+    it('1.2 Default theme phải là "dark" khi localStorage trống', () => {
       const { theme, isDark } = useTheme();
-      expect(theme.value).toBe('light');
-      expect(isDark.value).toBe(false);
-      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(theme.value).toBe('dark');
+      expect(isDark.value).toBe(true);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     });
 
     it('1.3 setTheme("light") cập nhật reactive state, DOM data-theme và localStorage', () => {
@@ -136,14 +136,13 @@ describe('V1.1 Theme System — Light / Dark Mode', () => {
   });
 
   describe('5. AppLayout Integration', () => {
-    it('5.1 AppLayout.vue tích hợp ThemeToggle ở cả desktop sidebar và mobile topbar', () => {
+    it('5.1 AppLayout.vue tích hợp ThemeToggle trên Sticky Top Glass Navbar', () => {
       const layoutPath = resolve(__dirname, '../src/layouts/AppLayout.vue');
       const layout = readFileSync(layoutPath, 'utf-8');
 
       expect(layout).toContain('import ThemeToggle from');
       expect(layout).toContain('<ThemeToggle');
-      expect(layout).toContain('sidebar-theme-wrapper');
-      expect(layout).toContain('mobile-topbar-actions');
+      expect(layout).toContain('em-nav-actions');
     });
   });
 });
