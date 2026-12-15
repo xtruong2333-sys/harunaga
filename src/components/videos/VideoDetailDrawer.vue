@@ -1,520 +1,100 @@
 <template>
   <teleport to="body">
-    <transition name="em-drawer-fade">
+    <transition name="em-modal-fade">
       <div
         v-if="isOpen"
-        class="em-drawer-backdrop"
-        @click="handleClose"
-      ></div>
-    </transition>
-
-    <transition name="em-drawer-slide">
-      <aside
-        v-if="isOpen"
-        class="em-drawer"
-        role="dialog"
-        aria-modal="true"
-        :aria-label="detail?.title || previewVideo?.title || 'Chi tiết video'"
+        class="em-modal-backdrop"
+        @pointerdown="onBackdropPointerDown"
+        @pointerup="onBackdropPointerUp"
       >
-        <!-- Sticky Drawer Header + Tabs -->
-        <div class="em-drawer__sticky-top">
-          <div class="em-drawer__header">
-            <div class="em-drawer__header-meta">
-              <div class="em-drawer__subline">
-                <span class="em-drawer__channel">{{ channelName }}</span>
-                <span>•</span>
-                <span>{{ publishedRelative }}</span>
-                <span>•</span>
-                <a
-                  v-if="youtubeUrl"
-                  :href="youtubeUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="em-drawer__yt-link"
-                >
-                  Mở YouTube gốc
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                  </svg>
-                </a>
-              </div>
-              <h2 class="em-drawer__title font-display">
-                {{ detail?.title || previewVideo?.title || 'Đang tải video...' }}
-              </h2>
-            </div>
-
-            <button
-              type="button"
-              class="em-drawer__close"
-              aria-label="Đóng bảng chi tiết"
-              @click="handleClose"
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-
-          <div class="em-drawer__tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === 'vph'"
-              class="em-drawer__tab"
-              :class="{ 'is-active-vph': activeTab === 'vph' }"
-              @click="activeTab = 'vph'"
-            >
-              Đà Tăng VPH & Snapshot
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === 'ai'"
-              class="em-drawer__tab em-drawer__tab--ai"
-              :class="{ 'is-active-ai': activeTab === 'ai' }"
-              @click="activeTab = 'ai'"
-            >
-              <svg class="em-ai-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-              </svg>
-              <span>Trợ Lý AI (Bóc Tách Ý Tưởng)</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Scrollable Drawer Body -->
-        <div class="em-drawer__body">
-          <!-- TAB 1: VPH & SNAPSHOT -->
-          <div v-if="activeTab === 'vph'" class="em-drawer__stack">
-            <!-- Loading State -->
-            <div v-if="loadingDetail && !detail" class="em-drawer__stack">
-              <div class="em-skel em-skel--media skeleton-shimmer"></div>
-              <div class="em-drawer__kpis">
-                <div v-for="n in 4" :key="n" class="em-skel em-skel--kpi skeleton-shimmer"></div>
-              </div>
-              <div class="em-skel em-skel--chart skeleton-shimmer"></div>
-            </div>
-
-            <!-- Error State -->
-            <div v-else-if="detailError && !detail" class="em-drawer__error">
-              <div class="em-drawer__error-title">Không thể tải chi tiết video</div>
-              <div class="em-drawer__error-desc">{{ detailError }}</div>
-              <button type="button" class="em-btn em-btn--secondary" @click="loadDetail">Thử lại</button>
-            </div>
-
-            <template v-else-if="detail">
-              <!-- Compact Horizontal 16:9 Thumbnail Card -->
-              <div class="em-drawer__media-card">
-                <div class="em-drawer__thumb-box">
-                  <img
-                    v-if="resolvedThumbUrl"
-                    :src="resolvedThumbUrl"
-                    :alt="detail.title"
-                    class="em-drawer__thumb-img"
-                  />
-                  <div v-else class="em-drawer__thumb-fallback">Không có thumbnail</div>
-                </div>
-
-                <div class="em-drawer__media-info">
-                  <div class="em-drawer__media-badges tabular-nums">
-                    <span class="em-drawer__vph-pill" :class="{ 'is-hot': isOverThreshold }">
-                      <template v-if="isOverThreshold && thresholdPct !== null">
-                        +{{ thresholdPct }}% ngưỡng • {{ formatVphLabel(detail.latestMeasuredVph) }}
-                      </template>
-                      <template v-else>
-                        {{ formatVphLabel(detail.latestMeasuredVph) }}
-                      </template>
-                    </span>
-                    <span class="em-alert-chip" :class="`is-${detail.alert?.status || 'none'}`">
-                      {{ alertStatusShort }}
-                    </span>
-                  </div>
-                  <div class="em-drawer__media-stats tabular-nums">
-                    <span>Đã đo <b>{{ detail.snapshots.length }}</b> snapshot</span>
-                    <span v-if="detail.latestSnapshot?.checkedAt">
-                      • Cập nhật: {{ formatVnDateTime(detail.latestSnapshot.checkedAt) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 4 KPI Cards -->
-              <div class="em-drawer__kpis tabular-nums">
-                <div class="em-drawer__kpi">
-                  <div class="em-drawer__kpi-label">VPH hiện tại</div>
-                  <div
-                    class="em-drawer__kpi-val font-display"
-                    :class="isOverThreshold ? 'em-text-rose' : ''"
+        <section
+          class="em-drawer em-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="em-video-modal-title"
+          @pointerdown.stop
+          @pointerup.stop
+        >
+          <!-- Sticky Top Header + Tabs + Action Toolbar -->
+          <div class="em-drawer__sticky-top">
+            <div class="em-drawer__header">
+              <div class="em-drawer__header-meta">
+                <div class="em-drawer__subline">
+                  <span class="em-drawer__channel">{{ channelName }}</span>
+                  <span>•</span>
+                  <span>{{ publishedRelative }}</span>
+                  <span>•</span>
+                  <a
+                    v-if="youtubeUrl"
+                    :href="youtubeUrl"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="em-drawer__yt-link"
                   >
-                    {{ detail.latestMeasuredVph !== null ? formatExact(detail.latestMeasuredVph) : 'Chờ đo' }}
-                  </div>
-                </div>
-                <div class="em-drawer__kpi">
-                  <div class="em-drawer__kpi-label">Ngưỡng kênh</div>
-                  <div class="em-drawer__kpi-val font-display">
-                    {{ detail.channel.alertVphThreshold !== null ? formatExact(detail.channel.alertVphThreshold) : 'Chưa đặt' }}
-                  </div>
-                </div>
-                <div class="em-drawer__kpi">
-                  <div class="em-drawer__kpi-label">% Ngưỡng</div>
-                  <div
-                    class="em-drawer__kpi-val font-display"
-                    :class="isOverThreshold ? 'em-text-emerald' : ''"
-                  >
-                    {{ thresholdPct !== null ? `${thresholdPct}%` : '—' }}
-                  </div>
-                </div>
-                <div class="em-drawer__kpi">
-                  <div class="em-drawer__kpi-label">Tổng lượt xem</div>
-                  <div class="em-drawer__kpi-val font-display">
-                    {{ detail.latestViewCount !== null ? formatCompact(detail.latestViewCount) : '—' }}
-                  </div>
-                </div>
-              </div>
-
-              <!-- Smooth VPH Line Chart with Range Switcher & Hover Tooltip -->
-              <div class="em-drawer__card">
-                <div class="em-chart-head">
-                  <div>
-                    <div class="em-drawer__card-title">Đà tăng VPH so với ngưỡng kênh</div>
-                    <div v-if="chartData.rawCount > 0" class="em-chart-sub tabular-nums">
-                      {{ chartData.rawCount }} mốc đo
-                      <template v-if="chartData.rawCount > chartData.points.length">
-                        (hiển thị {{ chartData.points.length }} điểm đại diện)
-                      </template>
-                    </div>
-                  </div>
-
-                  <div class="em-chart-ranges" role="group" aria-label="Phạm vi biểu đồ">
-                    <button
-                      type="button"
-                      class="em-range-btn"
-                      :class="{ 'is-active': chartRange === '24h' }"
-                      @click="chartRange = '24h'"
-                    >
-                      24h
-                    </button>
-                    <button
-                      type="button"
-                      class="em-range-btn"
-                      :class="{ 'is-active': chartRange === '7d' }"
-                      @click="chartRange = '7d'"
-                    >
-                      7 ngày
-                    </button>
-                    <button
-                      type="button"
-                      class="em-range-btn"
-                      :class="{ 'is-active': chartRange === 'all' }"
-                      @click="chartRange = 'all'"
-                    >
-                      Tất cả
-                    </button>
-                  </div>
-                </div>
-
-                <div
-                  v-if="chartData.points.length >= 2"
-                  ref="chartWrapRef"
-                  class="em-chart-wrap"
-                  @pointermove="onChartPointerMove"
-                  @pointerleave="hoverIdx = null"
-                >
-                  <svg :viewBox="`0 0 ${chartW} ${chartH}`" class="em-chart-svg">
-                    <defs>
-                      <linearGradient id="emVphAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.30" />
-                        <stop offset="100%" stop-color="#F43F5E" stop-opacity="0" />
-                      </linearGradient>
-                    </defs>
-
-                    <!-- Subtle Horizontal Guide & Baseline -->
-                    <line
-                      :x1="chartPadX"
-                      :y1="chartPadY"
-                      :x2="chartW - chartPadRight"
-                      :y2="chartPadY"
-                      class="em-chart-gridline"
-                    />
-                    <line
-                      :x1="chartPadX"
-                      :y1="chartH - chartPadY"
-                      :x2="chartW - chartPadRight"
-                      :y2="chartH - chartPadY"
-                      class="em-chart-baseline"
-                    />
-
-                    <!-- Y-axis max label -->
-                    <text
-                      :x="chartPadX - 6"
-                      :y="chartPadY + 4"
-                      text-anchor="end"
-                      class="em-chart-axis-label tabular-nums"
-                    >
-                      {{ formatCompact(chartData.maxY) }}
-                    </text>
-                    <text
-                      :x="chartPadX - 6"
-                      :y="chartH - chartPadY + 3"
-                      text-anchor="end"
-                      class="em-chart-axis-label tabular-nums"
-                    >
-                      0
-                    </text>
-
-                    <!-- Dashed Channel Threshold Line -->
-                    <template v-if="chartData.thresholdY !== null && detail.channel.alertVphThreshold">
-                      <line
-                        :x1="chartPadX"
-                        :y1="chartData.thresholdY"
-                        :x2="chartW - chartPadRight"
-                        :y2="chartData.thresholdY"
-                        stroke="#10B981"
-                        stroke-width="1.5"
-                        stroke-dasharray="5 4"
-                      />
-                      <text
-                        :x="chartW - chartPadRight"
-                        :y="Math.max(12, chartData.thresholdY - 6)"
-                        text-anchor="end"
-                        class="em-chart-threshold-label tabular-nums"
-                      >
-                        Ngưỡng: {{ formatExact(detail.channel.alertVphThreshold) }} VPH
-                      </text>
-                    </template>
-
-                    <!-- Smooth Curve & Area -->
-                    <path :d="chartData.areaPath" fill="url(#emVphAreaGrad)" />
-                    <path
-                      :d="chartData.linePath"
-                      fill="none"
-                      stroke="#F43F5E"
-                      stroke-width="2.4"
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                    />
-
-                    <!-- Clean X-Axis Sparse Tick Labels (Start / Mid / End) -->
-                    <g v-for="tick in chartData.xTicks" :key="tick.label + tick.x">
-                      <text
-                        :x="tick.x"
-                        :y="chartH - 5"
-                        :text-anchor="tick.anchor"
-                        class="em-chart-axis-label tabular-nums"
-                      >
-                        {{ tick.label }}
-                      </text>
-                    </g>
-
-                    <!-- Hover Crosshair & Single Active Dot -->
-                    <g v-if="hoveredPoint">
-                      <line
-                        :x1="hoveredPoint.x"
-                        :y1="chartPadY"
-                        :x2="hoveredPoint.x"
-                        :y2="chartH - chartPadY"
-                        class="em-chart-crosshair"
-                      />
-                      <circle
-                        :cx="hoveredPoint.x"
-                        :cy="hoveredPoint.y"
-                        r="5.5"
-                        fill="#F43F5E"
-                        stroke="var(--em-drawer-bg)"
-                        stroke-width="2.5"
-                      />
-                    </g>
-                  </svg>
-
-                  <!-- Floating Tooltip -->
-                  <div
-                    v-if="hoveredPoint"
-                    class="em-chart-tooltip tabular-nums"
-                    :style="tooltipStyle"
-                  >
-                    <div class="em-chart-tooltip__time">{{ formatVnDateTime(hoveredPoint.checkedAt) }}</div>
-                    <div class="em-chart-tooltip__row">
-                      <span>VPH:</span>
-                      <b class="em-text-rose">{{ formatExact(hoveredPoint.vph) }}</b>
-                    </div>
-                    <div class="em-chart-tooltip__row">
-                      <span>Lượt xem:</span>
-                      <b>{{ formatExact(hoveredPoint.viewCount) }}</b>
-                    </div>
-                    <div v-if="hoveredPoint.viewDelta !== null" class="em-chart-tooltip__row">
-                      <span>Tăng:</span>
-                      <b class="em-text-emerald">
-                        {{ hoveredPoint.viewDelta >= 0 ? `+${formatExact(hoveredPoint.viewDelta)}` : formatExact(hoveredPoint.viewDelta) }}
-                      </b>
-                    </div>
-                  </div>
-                </div>
-
-                <div v-else class="em-chart-empty">
-                  <template v-if="chartData.points.length === 1">
-                    Trong phạm vi này mới có 1 mốc đo ({{ formatExact(chartData.points[0].vph) }} VPH). Chọn phạm vi rộng hơn hoặc chờ lần quét tiếp theo.
-                  </template>
-                  <template v-else>
-                    Chưa đủ 2 snapshot trong phạm vi này để vẽ biểu đồ xu hướng.
-                  </template>
-                </div>
-              </div>
-
-              <!-- Snapshot History Table -->
-              <div class="em-drawer__table-card">
-                <div class="em-drawer__table-head">
-                  <span>Lịch sử Snapshot từng giờ</span>
-                  <span class="em-drawer__table-count tabular-nums">{{ detail.snapshots.length }} mốc</span>
-                </div>
-
-                <div v-if="detail.snapshots.length === 0" class="em-chart-empty">
-                  Chưa có bản ghi snapshot nào cho video này.
-                </div>
-                <div v-else class="em-table-scroll">
-                  <table class="em-snap-table tabular-nums">
-                    <thead>
-                      <tr>
-                        <th>Thời điểm đo</th>
-                        <th class="text-right">Tổng view</th>
-                        <th class="text-right">Tăng (+Delta)</th>
-                        <th class="text-right">VPH</th>
-                        <th class="text-right">% Ngưỡng</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="snap in visibleSnapshots" :key="snap.id">
-                        <td>
-                          <div class="em-snap-time">{{ formatVnDateTime(snap.checkedAt) }}</div>
-                        </td>
-                        <td class="text-right">{{ formatExact(snap.viewCount) }}</td>
-                        <td class="text-right">
-                          <span v-if="snap.viewDelta !== null" class="em-text-emerald">
-                            {{ snap.viewDelta >= 0 ? `+${formatExact(snap.viewDelta)}` : formatExact(snap.viewDelta) }}
-                          </span>
-                          <span v-else class="em-text-muted">—</span>
-                        </td>
-                        <td class="text-right">
-                          <span
-                            v-if="snap.measuredVph !== null"
-                            class="em-font-bold"
-                            :class="isSnapOverThreshold(snap.measuredVph) ? 'em-text-rose' : ''"
-                          >
-                            {{ formatExact(snap.measuredVph) }}
-                          </span>
-                          <span v-else class="em-text-muted">Mốc đầu</span>
-                        </td>
-                        <td class="text-right">
-                          <span
-                            v-if="getSnapRatio(snap.measuredVph) !== null"
-                            class="em-pill-pct"
-                            :class="isSnapOverThreshold(snap.measuredVph) ? 'is-over' : ''"
-                          >
-                            {{ getSnapRatio(snap.measuredVph) }}%
-                          </span>
-                          <span v-else class="em-text-muted">—</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div v-if="detail.snapshots.length > snapshotLimit" class="em-table-more">
-                  <button type="button" class="em-btn em-btn--ghost-sm" @click="snapshotLimit += 50">
-                    Xem thêm ({{ detail.snapshots.length - snapshotLimit }} mốc cũ hơn)
-                  </button>
-                </div>
-              </div>
-
-              <!-- Switch to AI CTA -->
-              <button
-                type="button"
-                class="em-drawer__ai-cta"
-                @click="activeTab = 'ai'"
-              >
-                <svg class="em-ai-sparkle-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                </svg>
-                <span>Mở Trợ Lý AI Bóc Tách Video Này</span>
-              </button>
-            </template>
-          </div>
-
-          <!-- TAB 2: AI ASSISTANT -->
-          <div v-else class="em-drawer__stack">
-            <!-- Checking Saved Analysis -->
-            <div v-if="aiCheckingSaved && !currentAnalysis && !aiLoading" class="em-drawer__ai-loading">
-              <div class="em-drawer__ai-loading-head">
-                <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                <span>Đang kiểm tra bản phân tích đã lưu...</span>
-              </div>
-              <div class="em-skel em-skel--block skeleton-shimmer"></div>
-            </div>
-
-            <!-- Analyzing Skeleton -->
-            <div v-else-if="aiLoading" class="em-drawer__ai-loading">
-              <div class="em-drawer__ai-loading-head">
-                <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                </svg>
-                <span>AI đang bóc tách góc tiếp cận, đề xuất tiêu đề, thumbnail & hook mở đầu...</span>
-              </div>
-              <div class="em-skel em-skel--block skeleton-shimmer"></div>
-              <div class="em-skel em-skel--chart skeleton-shimmer"></div>
-              <div class="em-skel em-skel--block skeleton-shimmer"></div>
-            </div>
-
-            <!-- AI Error -->
-            <div v-else-if="aiError && !currentAnalysis" class="em-drawer__error">
-              <div class="em-drawer__error-title">Không thể phân tích AI</div>
-              <div class="em-drawer__error-desc">{{ aiError }}</div>
-              <button type="button" class="em-btn em-btn--violet" @click="runAiAnalysis()">
-                Thử phân tích lại
-              </button>
-            </div>
-
-            <!-- Ready to Analyze -->
-            <div v-else-if="!currentAnalysis" class="em-drawer__ai-ready">
-              <div class="em-drawer__ai-icon-box">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                </svg>
-              </div>
-              <h3 class="em-drawer__ai-ready-title font-display">Sẵn sàng bóc tách video đối thủ</h3>
-              <p class="em-drawer__ai-ready-desc">
-                Gọi Trợ Lý AI phân tích dữ liệu thật của video này để rút ra góc tiếp cận, lý do thu hút, đề xuất tiêu đề mới, concept Thumbnail 16:9 và Hook 0–5 giây đầu.
-              </p>
-              <button type="button" class="em-btn em-btn--violet-lg" @click="runAiAnalysis()">
-                Bắt đầu phân tích AI
-              </button>
-            </div>
-
-            <!-- AI Results -->
-            <template v-else>
-              <div class="em-ai-toolbar">
-                <div class="em-ai-toolbar-left">
-                  <button
-                    type="button"
-                    class="em-btn em-btn--ghost-sm"
-                    @click="runAiAnalysis()"
-                    title="Gọi lại AI để phân tích mới và ghi đè bản lưu"
-                  >
-                    Phân tích lại
-                  </button>
+                    Mở YouTube gốc
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                    </svg>
+                  </a>
                   <span
                     v-if="currentAiMeta?.updatedAt"
                     class="em-ai-saved-badge tabular-nums"
                     :title="`Model: ${currentAiMeta.modelName}`"
                   >
-                    Đã lưu · {{ formatVnDateTime(currentAiMeta.updatedAt) }}
+                    AI đã lưu · {{ formatVnDateTime(currentAiMeta.updatedAt) }}
                   </span>
                 </div>
-                <div class="em-ai-toolbar-right">
+                <h1 id="em-video-modal-title" class="em-drawer__title font-display">
+                  {{ detail?.title || previewVideo?.title || 'Đang tải video...' }}
+                </h1>
+              </div>
+
+              <button
+                type="button"
+                class="em-drawer__close"
+                aria-label="Đóng bảng chi tiết"
+                @click="handleClose"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="em-drawer__toolbar-bar">
+              <div class="em-drawer__tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="activeTab === 'vph'"
+                  class="em-drawer__tab"
+                  :class="{ 'is-active-vph': activeTab === 'vph' }"
+                  @click="activeTab = 'vph'"
+                >
+                  Đà Tăng VPH & Snapshot
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  :aria-selected="activeTab === 'ai'"
+                  class="em-drawer__tab em-drawer__tab--ai"
+                  :class="{ 'is-active-ai': activeTab === 'ai' }"
+                  @click="activeTab = 'ai'"
+                >
+                  <svg class="em-ai-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                  </svg>
+                  <span>Trợ Lý AI (Bóc Tách Ý Tưởng)</span>
+                </button>
+              </div>
+
+              <div class="em-sticky-actions">
+                <template v-if="currentAnalysis">
                   <button
                     type="button"
                     class="em-btn em-btn--secondary-sm"
                     @click="copyFullAnalysis"
+                    title="Sao chép toàn bộ bản phân tích"
                   >
                     Sao chép toàn bộ
                   </button>
@@ -525,275 +105,714 @@
                   >
                     Copy Trọn Gói (Cho Notepad)
                   </button>
-                </div>
-              </div>
-
-              <!-- Summary & Angle -->
-              <div class="em-drawer__card em-drawer__stack-sm">
-                <div>
-                  <div class="em-ai-kicker em-text-violet">Tóm tắt & Góc tiếp cận</div>
-                  <p class="em-ai-para">{{ currentAnalysis.summary }}</p>
-                  <p class="em-ai-para em-ai-para--muted">{{ currentAnalysis.content_angle }}</p>
-                </div>
-                <div
-                  v-if="currentAnalysis.why_it_may_attract_attention?.length"
-                  class="em-ai-divider"
-                >
-                  <div class="em-ai-kicker em-text-emerald">Yếu tố thu hút người xem</div>
-                  <ul class="em-ai-list">
-                    <li v-for="(reason, idx) in currentAnalysis.why_it_may_attract_attention" :key="idx">
-                      {{ reason }}
-                    </li>
-                  </ul>
-                </div>
-              </div>
-
-              <!-- Title Suggestions -->
-              <div
-                v-if="englishTitles.length || vietnameseTitles.length"
-                class="em-drawer__card em-drawer__stack-sm"
-              >
-                <!-- English Titles Group -->
-                <template v-if="englishTitles.length">
-                  <div class="em-ai-kicker-row">
-                    <span class="em-ai-kicker em-text-emerald">Tiêu đề Tiếng Anh ({{ englishTitles.length }})</span>
-                    <span class="em-ai-lang-pill em-ai-lang-pill--en">EN · CTR</span>
-                  </div>
-                  <div
-                    v-for="(title, idx) in englishTitles"
-                    :key="`en-title-${idx}`"
-                    class="em-ai-item-row"
-                  >
-                    <span class="em-ai-item-text">
-                      <b class="em-text-emerald">#{{ idx + 1 }}</b> {{ title }}
-                    </span>
-                    <button
-                      type="button"
-                      class="em-copy-btn"
-                      @click="copySnippet(title, `Đã sao chép tiêu đề EN #${idx + 1}`)"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </template>
-
-                <!-- Vietnamese Titles Group -->
-                <div
-                  v-if="vietnameseTitles.length"
-                  :class="{ 'em-ai-divider': englishTitles.length > 0 }"
-                  class="em-drawer__stack-sm"
-                >
-                  <div class="em-ai-kicker-row">
-                    <span class="em-ai-kicker">Tiêu đề Tiếng Việt ({{ vietnameseTitles.length }})</span>
-                    <span class="em-ai-lang-pill">VI</span>
-                  </div>
-                  <div
-                    v-for="(title, idx) in vietnameseTitles"
-                    :key="`vi-title-${idx}`"
-                    class="em-ai-item-row"
-                  >
-                    <span class="em-ai-item-text">
-                      <b class="em-text-violet">#{{ idx + 1 }}</b> {{ title }}
-                    </span>
-                    <button
-                      type="button"
-                      class="em-copy-btn"
-                      @click="copySnippet(title, `Đã sao chép tiêu đề #${idx + 1}`)"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Thumbnail Concepts -->
-              <div
-                v-if="englishThumbnails.length || vietnameseThumbnails.length"
-                class="em-drawer__card em-drawer__stack-sm"
-              >
-                <div class="em-ai-kicker em-text-amber">Concept Thumbnail 16:9 đề xuất</div>
-
-                <!-- English Thumbnail Concepts + AI Image Prompts -->
-                <template v-if="englishThumbnails.length">
-                  <div class="em-ai-sublabel">Phiên bản Tiếng Anh & Prompt tạo ảnh ({{ englishThumbnails.length }})</div>
-                  <div
-                    v-for="(thumb, idx) in englishThumbnails"
-                    :key="`en-thumb-${idx}`"
-                    class="em-ai-thumb-box"
-                  >
-                    <div class="em-ai-thumb-head">
-                      <span class="em-ai-thumb-idx em-text-emerald">Concept EN #{{ idx + 1 }}</span>
-                      <button
-                        type="button"
-                        class="em-copy-btn"
-                        @click="copySnippet(`${thumb.title_en} | Overlay: ${thumb.overlay_text_en} | Prompt: ${thumb.image_prompt_en}`, `Đã sao chép Concept EN #${idx + 1}`)"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <p class="em-ai-para em-font-bold">{{ thumb.title_en }}</p>
-                    <div class="em-ai-overlay-en">
-                      <span class="em-ai-overlay-label">Chữ overlay (EN):</span>
-                      <span class="em-ai-overlay-chip">"{{ thumb.overlay_text_en }}"</span>
-                    </div>
-                    <div class="em-ai-prompt-box">
-                      <div class="em-ai-prompt-head">
-                        <span>Prompt tạo ảnh (EN)</span>
-                        <button
-                          type="button"
-                          class="em-copy-btn em-copy-btn--prompt"
-                          @click="copySnippet(thumb.image_prompt_en, `Đã sao chép Prompt tạo ảnh #${idx + 1}`)"
-                        >
-                          Copy Prompt
-                        </button>
-                      </div>
-                      <p class="em-ai-prompt-text">{{ thumb.image_prompt_en }}</p>
-                    </div>
-                  </div>
-                </template>
-
-                <!-- Vietnamese Thumbnail Concepts -->
-                <div
-                  v-if="vietnameseThumbnails.length"
-                  :class="{ 'em-ai-divider': englishThumbnails.length > 0 }"
-                  class="em-drawer__stack-sm"
-                >
-                  <div class="em-ai-sublabel">Gợi ý Tiếng Việt ({{ vietnameseThumbnails.length }})</div>
-                  <div
-                    v-for="(thumb, idx) in vietnameseThumbnails"
-                    :key="`vi-thumb-${idx}`"
-                    class="em-ai-thumb-box"
-                  >
-                    <div class="em-ai-thumb-head">
-                      <span class="em-ai-thumb-idx">Concept #{{ idx + 1 }}</span>
-                      <button
-                        type="button"
-                        class="em-copy-btn"
-                        @click="copySnippet(`${thumb.concept} | Hình ảnh: ${thumb.visual_focus} | Chữ: ${thumb.text_overlay}`, `Đã sao chép Concept #${idx + 1}`)"
-                      >
-                        Copy
-                      </button>
-                    </div>
-                    <p class="em-ai-para">{{ thumb.concept }}</p>
-                    <div class="em-ai-thumb-meta">
-                      <span><b>Trọng tâm:</b> {{ thumb.visual_focus }}</span>
-                      <span><b>Chữ overlay:</b> "{{ thumb.text_overlay }}"</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- YouTube Studio Package & Intro Script (EN) -->
-              <div
-                v-if="hasStudioPackage"
-                class="em-drawer__card em-drawer__stack-sm"
-              >
-                <div class="em-ai-kicker-row">
-                  <span class="em-ai-kicker em-text-emerald">Gói YouTube Studio & Kịch Bản Mở Đầu</span>
-                  <span class="em-ai-lang-pill em-ai-lang-pill--en">SEO · WHISK</span>
-                </div>
-
-                <!-- SEO Description -->
-                <div v-if="seoDescriptionEn" class="em-ai-studio-block">
-                  <div class="em-ai-studio-head">
-                    <span>Mô tả chuẩn SEO (EN)</span>
-                    <button
-                      type="button"
-                      class="em-copy-btn"
-                      @click="copySnippet(seoDescriptionEn, 'Đã sao chép Mô tả SEO tiếng Anh!')"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                  <p class="em-ai-studio-text">{{ seoDescriptionEn }}</p>
-                </div>
-
-                <!-- SEO Tags (< 480 chars) -->
-                <div v-if="seoTagsEn" class="em-ai-studio-block">
-                  <div class="em-ai-studio-head">
-                    <div class="em-ai-tags-meta">
-                      <span>Tags YouTube Studio (EN)</span>
-                      <span
-                        class="em-ai-char-counter tabular-nums"
-                        :class="seoTagsEn.length > 480 ? 'is-over' : 'is-ok'"
-                      >
-                        {{ seoTagsEn.length }}/480 ký tự
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      class="em-copy-btn"
-                      @click="copySnippet(seoTagsEn, 'Đã sao chép chuỗi Tags YouTube Studio!')"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                  <p class="em-ai-studio-text em-ai-tags-text">{{ seoTagsEn }}</p>
-                </div>
-
-                <!-- Intro Script -->
-                <div v-if="introScriptEn" class="em-ai-studio-block">
-                  <div class="em-ai-studio-head">
-                    <span>Kịch bản mở đầu (Intro Script EN)</span>
-                    <button
-                      type="button"
-                      class="em-copy-btn"
-                      @click="copySnippet(introScriptEn, 'Đã sao chép Kịch bản mở đầu!')"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                  <p class="em-ai-studio-text em-italic">{{ introScriptEn }}</p>
-                </div>
-              </div>
-
-              <!-- Hooks -->
-              <div
-                v-if="currentAnalysis.hook_ideas?.length"
-                class="em-drawer__card em-drawer__card--violet em-drawer__stack-sm"
-              >
-                <div class="em-ai-kicker em-text-violet">Hook mở đầu (0–5 giây đầu)</div>
-                <div
-                  v-for="(hook, idx) in currentAnalysis.hook_ideas"
-                  :key="idx"
-                  class="em-ai-item-row"
-                >
-                  <span class="em-ai-item-text em-italic">"{{ hook }}"</span>
                   <button
                     type="button"
-                    class="em-copy-btn"
-                    @click="copySnippet(hook, `Đã sao chép Hook #${idx + 1}`)"
+                    class="em-btn em-btn--ghost-sm"
+                    :disabled="aiLoading"
+                    @click="runAiAnalysis()"
+                    title="Gọi lại AI để phân tích mới và ghi đè bản lưu"
                   >
-                    Copy
+                    {{ aiLoading ? 'Đang phân tích...' : 'Phân tích lại' }}
+                  </button>
+                </template>
+
+                <button
+                  type="button"
+                  class="em-btn em-btn--prod"
+                  :class="{ 'is-saved': isInProduction }"
+                  :disabled="pushingToProduction || isInProduction"
+                  @click="handlePushAiToProduction()"
+                >
+                  <svg v-if="!isInProduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                  </svg>
+                  <span v-if="isInProduction">✓ Đã trong Sản Xuất</span>
+                  <span v-else-if="pushingToProduction">Đang đẩy...</span>
+                  <span v-else>+ Đẩy sang Tiến Độ Sản Xuất</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Modal Body (Desktop 2-column independent scroll / Mobile single column) -->
+          <div class="em-drawer__body">
+            <!-- TAB 1: VPH & SNAPSHOT -->
+            <template v-if="activeTab === 'vph'">
+              <!-- Loading State -->
+              <div v-if="loadingDetail && !detail" class="em-grid-12">
+                <div class="em-col-7 em-col-scroll">
+                  <div class="em-skel em-skel--media skeleton-shimmer"></div>
+                  <div class="em-drawer__kpis">
+                    <div v-for="n in 4" :key="n" class="em-skel em-skel--kpi skeleton-shimmer"></div>
+                  </div>
+                  <div class="em-skel em-skel--chart skeleton-shimmer"></div>
+                </div>
+                <div class="em-col-5 em-col-scroll">
+                  <div class="em-skel em-skel--table skeleton-shimmer"></div>
+                </div>
+              </div>
+
+              <!-- Error State -->
+              <div v-else-if="detailError && !detail" class="em-centered-state">
+                <div class="em-drawer__error">
+                  <div class="em-drawer__error-title">Không thể tải chi tiết video</div>
+                  <div class="em-drawer__error-desc">{{ detailError }}</div>
+                  <button type="button" class="em-btn em-btn--secondary" @click="loadDetail">Thử lại</button>
+                </div>
+              </div>
+
+              <!-- VPH 2-Column Content -->
+              <div v-else-if="detail" class="em-grid-12">
+                <!-- Left Column (7/12): Media Info + 4 KPIs + VPH Chart -->
+                <div class="em-col-7 em-col-scroll">
+                  <!-- Compact Horizontal 16:9 Thumbnail Card -->
+                  <div class="em-drawer__media-card">
+                    <div class="em-drawer__thumb-box">
+                      <img
+                        v-if="resolvedThumbUrl"
+                        :src="resolvedThumbUrl"
+                        :alt="detail.title"
+                        class="em-drawer__thumb-img"
+                      />
+                      <div v-else class="em-drawer__thumb-fallback">Không có thumbnail</div>
+                    </div>
+
+                    <div class="em-drawer__media-info">
+                      <div class="em-drawer__media-badges tabular-nums">
+                        <span class="em-drawer__vph-pill" :class="{ 'is-hot': isOverThreshold }">
+                          <template v-if="isOverThreshold && thresholdPct !== null">
+                            +{{ thresholdPct }}% ngưỡng • {{ formatVphLabel(detail.latestMeasuredVph) }}
+                          </template>
+                          <template v-else>
+                            {{ formatVphLabel(detail.latestMeasuredVph) }}
+                          </template>
+                        </span>
+                        <span class="em-alert-chip" :class="`is-${detail.alert?.status || 'none'}`">
+                          {{ alertStatusShort }}
+                        </span>
+                      </div>
+                      <div class="em-drawer__media-stats tabular-nums">
+                        <span>Đã đo <b>{{ detail.snapshots.length }}</b> snapshot</span>
+                        <span v-if="detail.latestSnapshot?.checkedAt">
+                          • Cập nhật: {{ formatVnDateTime(detail.latestSnapshot.checkedAt) }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 4 KPI Cards -->
+                  <div class="em-drawer__kpis tabular-nums">
+                    <div class="em-drawer__kpi">
+                      <div class="em-drawer__kpi-label">VPH hiện tại</div>
+                      <div
+                        class="em-drawer__kpi-val font-display"
+                        :class="isOverThreshold ? 'em-text-rose' : ''"
+                      >
+                        {{ detail.latestMeasuredVph !== null ? formatExact(detail.latestMeasuredVph) : 'Chờ đo' }}
+                      </div>
+                    </div>
+                    <div class="em-drawer__kpi">
+                      <div class="em-drawer__kpi-label">Ngưỡng kênh</div>
+                      <div class="em-drawer__kpi-val font-display">
+                        {{ detail.channel.alertVphThreshold !== null ? formatExact(detail.channel.alertVphThreshold) : 'Chưa đặt' }}
+                      </div>
+                    </div>
+                    <div class="em-drawer__kpi">
+                      <div class="em-drawer__kpi-label">% Ngưỡng</div>
+                      <div
+                        class="em-drawer__kpi-val font-display"
+                        :class="isOverThreshold ? 'em-text-emerald' : ''"
+                      >
+                        {{ thresholdPct !== null ? `${thresholdPct}%` : '—' }}
+                      </div>
+                    </div>
+                    <div class="em-drawer__kpi">
+                      <div class="em-drawer__kpi-label">Tổng lượt xem</div>
+                      <div class="em-drawer__kpi-val font-display">
+                        {{ detail.latestViewCount !== null ? formatCompact(detail.latestViewCount) : '—' }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Smooth VPH Line Chart with Range Switcher & Hover Tooltip -->
+                  <div class="em-drawer__card">
+                    <div class="em-chart-head">
+                      <div>
+                        <div class="em-drawer__card-title">Đà tăng VPH so với ngưỡng kênh</div>
+                        <div v-if="chartData.rawCount > 0" class="em-chart-sub tabular-nums">
+                          {{ chartData.rawCount }} mốc đo
+                          <template v-if="chartData.rawCount > chartData.points.length">
+                            (hiển thị {{ chartData.points.length }} điểm đại diện)
+                          </template>
+                        </div>
+                      </div>
+
+                      <div class="em-chart-ranges" role="group" aria-label="Phạm vi biểu đồ">
+                        <button
+                          type="button"
+                          class="em-range-btn"
+                          :class="{ 'is-active': chartRange === '24h' }"
+                          @click="chartRange = '24h'"
+                        >
+                          24h
+                        </button>
+                        <button
+                          type="button"
+                          class="em-range-btn"
+                          :class="{ 'is-active': chartRange === '7d' }"
+                          @click="chartRange = '7d'"
+                        >
+                          7 ngày
+                        </button>
+                        <button
+                          type="button"
+                          class="em-range-btn"
+                          :class="{ 'is-active': chartRange === 'all' }"
+                          @click="chartRange = 'all'"
+                        >
+                          Tất cả
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      v-if="chartData.points.length >= 2"
+                      ref="chartWrapRef"
+                      class="em-chart-wrap"
+                      @pointermove="onChartPointerMove"
+                      @pointerleave="hoverIdx = null"
+                    >
+                      <svg :viewBox="`0 0 ${chartW} ${chartH}`" class="em-chart-svg">
+                        <defs>
+                          <linearGradient id="emVphAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#F43F5E" stop-opacity="0.30" />
+                            <stop offset="100%" stop-color="#F43F5E" stop-opacity="0" />
+                          </linearGradient>
+                        </defs>
+
+                        <!-- Subtle Horizontal Guide & Baseline -->
+                        <line
+                          :x1="chartPadX"
+                          :y1="chartPadY"
+                          :x2="chartW - chartPadRight"
+                          :y2="chartPadY"
+                          class="em-chart-gridline"
+                        />
+                        <line
+                          :x1="chartPadX"
+                          :y1="chartH - chartPadY"
+                          :x2="chartW - chartPadRight"
+                          :y2="chartH - chartPadY"
+                          class="em-chart-baseline"
+                        />
+
+                        <!-- Y-axis max label -->
+                        <text
+                          :x="chartPadX - 6"
+                          :y="chartPadY + 4"
+                          text-anchor="end"
+                          class="em-chart-axis-label tabular-nums"
+                        >
+                          {{ formatCompact(chartData.maxY) }}
+                        </text>
+                        <text
+                          :x="chartPadX - 6"
+                          :y="chartH - chartPadY + 3"
+                          text-anchor="end"
+                          class="em-chart-axis-label tabular-nums"
+                        >
+                          0
+                        </text>
+
+                        <!-- Dashed Channel Threshold Line -->
+                        <template v-if="chartData.thresholdY !== null && detail.channel.alertVphThreshold">
+                          <line
+                            :x1="chartPadX"
+                            :y1="chartData.thresholdY"
+                            :x2="chartW - chartPadRight"
+                            :y2="chartData.thresholdY"
+                            stroke="#10B981"
+                            stroke-width="1.5"
+                            stroke-dasharray="5 4"
+                          />
+                          <text
+                            :x="chartW - chartPadRight"
+                            :y="Math.max(12, chartData.thresholdY - 6)"
+                            text-anchor="end"
+                            class="em-chart-threshold-label tabular-nums"
+                          >
+                            Ngưỡng: {{ formatExact(detail.channel.alertVphThreshold) }} VPH
+                          </text>
+                        </template>
+
+                        <!-- Smooth Curve & Area -->
+                        <path :d="chartData.areaPath" fill="url(#emVphAreaGrad)" />
+                        <path
+                          :d="chartData.linePath"
+                          fill="none"
+                          stroke="#F43F5E"
+                          stroke-width="2.4"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+
+                        <!-- Clean X-Axis Sparse Tick Labels (Start / Mid / End) -->
+                        <g v-for="tick in chartData.xTicks" :key="tick.label + tick.x">
+                          <text
+                            :x="tick.x"
+                            :y="chartH - 5"
+                            :text-anchor="tick.anchor"
+                            class="em-chart-axis-label tabular-nums"
+                          >
+                            {{ tick.label }}
+                          </text>
+                        </g>
+
+                        <!-- Hover Crosshair & Single Active Dot -->
+                        <g v-if="hoveredPoint">
+                          <line
+                            :x1="hoveredPoint.x"
+                            :y1="chartPadY"
+                            :x2="hoveredPoint.x"
+                            :y2="chartH - chartPadY"
+                            class="em-chart-crosshair"
+                          />
+                          <circle
+                            :cx="hoveredPoint.x"
+                            :cy="hoveredPoint.y"
+                            r="5.5"
+                            fill="#F43F5E"
+                            stroke="var(--em-drawer-bg)"
+                            stroke-width="2.5"
+                          />
+                        </g>
+                      </svg>
+
+                      <!-- Floating Tooltip -->
+                      <div
+                        v-if="hoveredPoint"
+                        class="em-chart-tooltip tabular-nums"
+                        :style="tooltipStyle"
+                      >
+                        <div class="em-chart-tooltip__time">{{ formatVnDateTime(hoveredPoint.checkedAt) }}</div>
+                        <div class="em-chart-tooltip__row">
+                          <span>VPH:</span>
+                          <b class="em-text-rose">{{ formatExact(hoveredPoint.vph) }}</b>
+                        </div>
+                        <div class="em-chart-tooltip__row">
+                          <span>Lượt xem:</span>
+                          <b>{{ formatExact(hoveredPoint.viewCount) }}</b>
+                        </div>
+                        <div v-if="hoveredPoint.viewDelta !== null" class="em-chart-tooltip__row">
+                          <span>Tăng:</span>
+                          <b class="em-text-emerald">
+                            {{ hoveredPoint.viewDelta >= 0 ? `+${formatExact(hoveredPoint.viewDelta)}` : formatExact(hoveredPoint.viewDelta) }}
+                          </b>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div v-else class="em-chart-empty">
+                      <template v-if="chartData.points.length === 1">
+                        Trong phạm vi này mới có 1 mốc đo ({{ formatExact(chartData.points[0].vph) }} VPH). Chọn phạm vi rộng hơn hoặc chờ lần quét tiếp theo.
+                      </template>
+                      <template v-else>
+                        Chưa đủ 2 snapshot trong phạm vi này để vẽ biểu đồ xu hướng.
+                      </template>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right Column (5/12): Snapshot History Table & Switch CTA -->
+                <div class="em-col-5 em-col-scroll">
+                  <div class="em-drawer__table-card em-drawer__table-card--desktop">
+                    <div class="em-drawer__table-head">
+                      <span>Lịch sử Snapshot từng giờ</span>
+                      <span class="em-drawer__table-count tabular-nums">{{ detail.snapshots.length }} mốc</span>
+                    </div>
+
+                    <div v-if="detail.snapshots.length === 0" class="em-chart-empty">
+                      Chưa có bản ghi snapshot nào cho video này.
+                    </div>
+                    <div v-else class="em-table-scroll em-table-scroll--tall">
+                      <table class="em-snap-table tabular-nums">
+                        <thead>
+                          <tr>
+                            <th>Thời điểm đo</th>
+                            <th class="text-right">Tổng view</th>
+                            <th class="text-right">Tăng</th>
+                            <th class="text-right">VPH</th>
+                            <th class="text-right">% Ngưỡng</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="snap in visibleSnapshots" :key="snap.id">
+                            <td>
+                              <div class="em-snap-time">{{ formatVnDateTime(snap.checkedAt) }}</div>
+                            </td>
+                            <td class="text-right">{{ formatExact(snap.viewCount) }}</td>
+                            <td class="text-right">
+                              <span v-if="snap.viewDelta !== null" class="em-text-emerald">
+                                {{ snap.viewDelta >= 0 ? `+${formatExact(snap.viewDelta)}` : formatExact(snap.viewDelta) }}
+                              </span>
+                              <span v-else class="em-text-muted">—</span>
+                            </td>
+                            <td class="text-right">
+                              <span
+                                v-if="snap.measuredVph !== null"
+                                class="em-font-bold"
+                                :class="isSnapOverThreshold(snap.measuredVph) ? 'em-text-rose' : ''"
+                              >
+                                {{ formatExact(snap.measuredVph) }}
+                              </span>
+                              <span v-else class="em-text-muted">Mốc đầu</span>
+                            </td>
+                            <td class="text-right">
+                              <span
+                                v-if="getSnapRatio(snap.measuredVph) !== null"
+                                class="em-pill-pct"
+                                :class="isSnapOverThreshold(snap.measuredVph) ? 'is-over' : ''"
+                              >
+                                {{ getSnapRatio(snap.measuredVph) }}%
+                              </span>
+                              <span v-else class="em-text-muted">—</span>
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div v-if="detail.snapshots.length > snapshotLimit" class="em-table-more">
+                      <button type="button" class="em-btn em-btn--ghost-sm" @click="snapshotLimit += 50">
+                        Xem thêm ({{ detail.snapshots.length - snapshotLimit }} mốc cũ hơn)
+                      </button>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="em-drawer__ai-cta"
+                    @click="activeTab = 'ai'"
+                  >
+                    <svg class="em-ai-sparkle-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                    </svg>
+                    <span>{{ currentAnalysis ? 'Xem kết quả Trợ Lý AI' : 'Mở Trợ Lý AI Bóc Tách Video Này' }}</span>
+                  </button>
+                </div>
+              </div>
+            </template>
+
+            <!-- TAB 2: AI ASSISTANT -->
+            <template v-else>
+              <!-- Checking Saved Analysis -->
+              <div v-if="aiCheckingSaved && !currentAnalysis && !aiLoading" class="em-centered-state">
+                <div class="em-drawer__ai-loading">
+                  <div class="em-drawer__ai-loading-head">
+                    <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>Đang kiểm tra bản phân tích đã lưu...</span>
+                  </div>
+                  <div class="em-skel em-skel--block skeleton-shimmer"></div>
+                </div>
+              </div>
+
+              <!-- Analyzing Skeleton -->
+              <div v-else-if="aiLoading" class="em-centered-state">
+                <div class="em-drawer__ai-loading">
+                  <div class="em-drawer__ai-loading-head">
+                    <svg class="em-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                    </svg>
+                    <span>AI đang bóc tách góc tiếp cận, đề xuất tiêu đề, prompt Whisk & gói YouTube Studio...</span>
+                  </div>
+                  <div class="em-skel em-skel--block skeleton-shimmer"></div>
+                  <div class="em-skel em-skel--chart skeleton-shimmer"></div>
+                  <div class="em-skel em-skel--block skeleton-shimmer"></div>
+                </div>
+              </div>
+
+              <!-- AI Error -->
+              <div v-else-if="aiError && !currentAnalysis" class="em-centered-state">
+                <div class="em-drawer__error">
+                  <div class="em-drawer__error-title">Không thể phân tích AI</div>
+                  <div class="em-drawer__error-desc">{{ aiError }}</div>
+                  <button type="button" class="em-btn em-btn--violet" @click="runAiAnalysis()">
+                    Thử phân tích lại
                   </button>
                 </div>
               </div>
 
-              <!-- Originality Note -->
-              <div v-if="currentAnalysis.originality_note" class="em-drawer__card em-ai-note">
-                <div class="em-ai-kicker">Lưu ý tính nguyên bản</div>
-                <p class="em-ai-para">{{ currentAnalysis.originality_note }}</p>
+              <!-- Ready to Analyze -->
+              <div v-else-if="!currentAnalysis" class="em-centered-state">
+                <div class="em-drawer__ai-ready">
+                  <div class="em-drawer__ai-icon-box">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                    </svg>
+                  </div>
+                  <h2 class="em-drawer__ai-ready-title font-display">Sẵn sàng bóc tách video đối thủ</h2>
+                  <p class="em-drawer__ai-ready-desc">
+                    Gọi Trợ Lý AI phân tích dữ liệu thật của video này để rút ra góc tiếp cận, lý do thu hút, 5 tiêu đề EN/VI, concept Thumbnail kèm prompt Whisk và gói YouTube Studio.
+                  </p>
+                  <button type="button" class="em-btn em-btn--violet-lg" @click="runAiAnalysis()">
+                    Bắt đầu phân tích AI
+                  </button>
+                </div>
               </div>
 
-              <!-- Push to Production CTA -->
-              <button
-                type="button"
-                class="em-drawer__prod-cta"
-                :class="{ 'is-saved': isInProduction }"
-                :disabled="pushingToProduction || isInProduction"
-                @click="handlePushAiToProduction()"
-              >
-                <svg v-if="!isInProduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
-                </svg>
-                <span v-if="isInProduction">✓ Đã có trong Tiến Độ Sản Xuất</span>
-                <span v-else-if="pushingToProduction">Đang đẩy vào Tiến Độ Sản Xuất...</span>
-                <span v-else>Đẩy sang Tiến Độ Sản Xuất</span>
-              </button>
+              <!-- AI Results: 2-Column Parallel Desktop Layout (lg:col-span-5 + lg:col-span-7) -->
+              <div v-else class="em-grid-12">
+                <!-- Left Column (5/12): Summary, Attractions, English Titles, Vietnamese Titles, Hooks -->
+                <div class="em-col-5 em-col-scroll">
+                  <!-- Summary & Angle + Attraction Factors -->
+                  <div class="em-drawer__card em-drawer__stack-sm">
+                    <div>
+                      <div class="em-ai-kicker em-text-violet">Tóm tắt & Góc tiếp cận</div>
+                      <p class="em-ai-para">{{ currentAnalysis.summary }}</p>
+                      <p class="em-ai-para em-ai-para--muted">{{ currentAnalysis.content_angle }}</p>
+                    </div>
+                    <div
+                      v-if="currentAnalysis.why_it_may_attract_attention?.length"
+                      class="em-ai-divider"
+                    >
+                      <div class="em-ai-kicker em-text-emerald">Yếu tố thu hút người xem</div>
+                      <ul class="em-ai-list">
+                        <li v-for="(reason, idx) in currentAnalysis.why_it_may_attract_attention" :key="idx">
+                          {{ reason }}
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  <!-- English Titles (5) & Vietnamese Titles (5) -->
+                  <div
+                    v-if="englishTitles.length || vietnameseTitles.length"
+                    class="em-drawer__card em-drawer__stack-sm"
+                  >
+                    <template v-if="englishTitles.length">
+                      <div class="em-ai-kicker-row">
+                        <span class="em-ai-kicker em-text-emerald">Tiêu đề Tiếng Anh ({{ englishTitles.length }})</span>
+                        <span class="em-ai-lang-pill em-ai-lang-pill--en">EN · CTR</span>
+                      </div>
+                      <div
+                        v-for="(title, idx) in englishTitles"
+                        :key="`en-title-${idx}`"
+                        class="em-ai-item-row"
+                      >
+                        <span class="em-ai-item-text">
+                          <b class="em-text-emerald">#{{ idx + 1 }}</b> {{ title }}
+                        </span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(title, `Đã sao chép tiêu đề EN #${idx + 1}`)"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </template>
+
+                    <div
+                      v-if="vietnameseTitles.length"
+                      :class="{ 'em-ai-divider': englishTitles.length > 0 }"
+                      class="em-drawer__stack-sm"
+                    >
+                      <div class="em-ai-kicker-row">
+                        <span class="em-ai-kicker">Tiêu đề Tiếng Việt ({{ vietnameseTitles.length }})</span>
+                        <span class="em-ai-lang-pill">VI</span>
+                      </div>
+                      <div
+                        v-for="(title, idx) in vietnameseTitles"
+                        :key="`vi-title-${idx}`"
+                        class="em-ai-item-row"
+                      >
+                        <span class="em-ai-item-text">
+                          <b class="em-text-violet">#{{ idx + 1 }}</b> {{ title }}
+                        </span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(title, `Đã sao chép tiêu đề #${idx + 1}`)"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Hooks 0-5s -->
+                  <div
+                    v-if="currentAnalysis.hook_ideas?.length"
+                    class="em-drawer__card em-drawer__card--violet em-drawer__stack-sm"
+                  >
+                    <div class="em-ai-kicker em-text-violet">Hook mở đầu (0–5 giây đầu)</div>
+                    <div
+                      v-for="(hook, idx) in currentAnalysis.hook_ideas"
+                      :key="idx"
+                      class="em-ai-item-row"
+                    >
+                      <span class="em-ai-item-text em-italic">"{{ hook }}"</span>
+                      <button
+                        type="button"
+                        class="em-copy-btn"
+                        @click="copySnippet(hook, `Đã sao chép Hook #${idx + 1}`)"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Originality Note -->
+                  <div v-if="currentAnalysis.originality_note" class="em-drawer__card em-ai-note">
+                    <div class="em-ai-kicker">Lưu ý tính nguyên bản</div>
+                    <p class="em-ai-para">{{ currentAnalysis.originality_note }}</p>
+                  </div>
+                </div>
+
+                <!-- Right Column (7/12): Thumbnail Concepts & Whisk Prompts + Studio Package + VI Thumbnails -->
+                <div class="em-col-7 em-col-scroll">
+                  <!-- Thumbnail Concepts (EN Whisk + VI) -->
+                  <div
+                    v-if="englishThumbnails.length || vietnameseThumbnails.length"
+                    class="em-drawer__card em-drawer__stack-sm"
+                  >
+                    <div class="em-ai-kicker em-text-amber">Concept Thumbnail 16:9 & Prompt Whisk (EN)</div>
+
+                    <template v-if="englishThumbnails.length">
+                      <div
+                        v-for="(thumb, idx) in englishThumbnails"
+                        :key="`en-thumb-${idx}`"
+                        class="em-ai-thumb-box"
+                      >
+                        <div class="em-ai-thumb-head">
+                          <span class="em-ai-thumb-idx em-text-emerald">Concept EN #{{ idx + 1 }}</span>
+                          <button
+                            type="button"
+                            class="em-copy-btn"
+                            @click="copySnippet(`${thumb.title_en} | Overlay: ${thumb.overlay_text_en} | Prompt: ${thumb.image_prompt_en}`, `Đã sao chép Concept EN #${idx + 1}`)"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                        <p class="em-ai-para em-font-bold">{{ thumb.title_en }}</p>
+                        <div class="em-ai-overlay-en">
+                          <span class="em-ai-overlay-label">Chữ overlay (EN):</span>
+                          <span class="em-ai-overlay-chip">"{{ thumb.overlay_text_en }}"</span>
+                        </div>
+                        <div class="em-ai-prompt-box">
+                          <div class="em-ai-prompt-head">
+                            <span>Prompt tạo ảnh Whisk (EN)</span>
+                            <button
+                              type="button"
+                              class="em-copy-btn em-copy-btn--prompt"
+                              @click="copySnippet(thumb.image_prompt_en, `Đã sao chép Prompt tạo ảnh #${idx + 1}`)"
+                            >
+                              Copy Prompt
+                            </button>
+                          </div>
+                          <p class="em-ai-prompt-text">{{ thumb.image_prompt_en }}</p>
+                        </div>
+                      </div>
+                    </template>
+
+                    <div
+                      v-if="vietnameseThumbnails.length"
+                      :class="{ 'em-ai-divider': englishThumbnails.length > 0 }"
+                      class="em-drawer__stack-sm"
+                    >
+                      <div class="em-ai-sublabel">Gợi ý Tiếng Việt ({{ vietnameseThumbnails.length }})</div>
+                      <div
+                        v-for="(thumb, idx) in vietnameseThumbnails"
+                        :key="`vi-thumb-${idx}`"
+                        class="em-ai-thumb-box"
+                      >
+                        <div class="em-ai-thumb-head">
+                          <span class="em-ai-thumb-idx">Concept #{{ idx + 1 }}</span>
+                          <button
+                            type="button"
+                            class="em-copy-btn"
+                            @click="copySnippet(`${thumb.concept} | Hình ảnh: ${thumb.visual_focus} | Chữ: ${thumb.text_overlay}`, `Đã sao chép Concept #${idx + 1}`)"
+                          >
+                            Copy
+                          </button>
+                        </div>
+                        <p class="em-ai-para">{{ thumb.concept }}</p>
+                        <div class="em-ai-thumb-meta">
+                          <span><b>Trọng tâm:</b> {{ thumb.visual_focus }}</span>
+                          <span><b>Chữ overlay:</b> "{{ thumb.text_overlay }}"</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- YouTube Studio Package & Intro Script (EN) -->
+                  <div
+                    v-if="hasStudioPackage"
+                    class="em-drawer__card em-drawer__stack-sm"
+                  >
+                    <div class="em-ai-kicker-row">
+                      <span class="em-ai-kicker em-text-emerald">Gói YouTube Studio & Kịch Bản Mở Đầu</span>
+                      <span class="em-ai-lang-pill em-ai-lang-pill--en">SEO · WHISK</span>
+                    </div>
+
+                    <div v-if="seoDescriptionEn" class="em-ai-studio-block">
+                      <div class="em-ai-studio-head">
+                        <span>Mô tả chuẩn SEO (EN)</span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(seoDescriptionEn, 'Đã sao chép Mô tả SEO tiếng Anh!')"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <p class="em-ai-studio-text">{{ seoDescriptionEn }}</p>
+                    </div>
+
+                    <div v-if="seoTagsEn" class="em-ai-studio-block">
+                      <div class="em-ai-studio-head">
+                        <div class="em-ai-tags-meta">
+                          <span>Tags YouTube Studio (EN)</span>
+                          <span
+                            class="em-ai-char-counter tabular-nums"
+                            :class="seoTagsEn.length > 480 ? 'is-over' : 'is-ok'"
+                          >
+                            {{ seoTagsEn.length }}/480 ký tự
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(seoTagsEn, 'Đã sao chép chuỗi Tags YouTube Studio!')"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <p class="em-ai-studio-text em-ai-tags-text">{{ seoTagsEn }}</p>
+                    </div>
+
+                    <div v-if="introScriptEn" class="em-ai-studio-block">
+                      <div class="em-ai-studio-head">
+                        <span>Kịch bản mở đầu (Intro Script EN)</span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(introScriptEn, 'Đã sao chép Kịch bản mở đầu!')"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <p class="em-ai-studio-text em-italic">{{ introScriptEn }}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </template>
           </div>
-        </div>
-      </aside>
+        </section>
+      </div>
     </transition>
 
     <AccessKeyPromptModal
@@ -948,12 +967,12 @@ const visibleSnapshots = computed(() => {
   return snaps.slice(0, snapshotLimit.value);
 });
 
-// Chart geometry
-const chartW = 560;
-const chartH = 190;
-const chartPadX = 44;
+// Chart geometry (wider for Centered Modal 7-col layout)
+const chartW = 620;
+const chartH = 220;
+const chartPadX = 46;
 const chartPadRight = 14;
-const chartPadY = 24;
+const chartPadY = 26;
 
 function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
   if (pts.length === 0) return '';
@@ -1224,38 +1243,46 @@ async function runAiAnalysis(explicitKey?: string) {
 async function handlePushAiToProduction(explicitKey?: string) {
   const id = props.videoId;
   const analysis = currentAnalysis.value;
-  if (!id || !analysis || pushingToProduction.value || isInProduction.value) return;
+  if (!id || pushingToProduction.value || isInProduction.value) return;
 
   pushingToProduction.value = true;
   accessKeyError.value = null;
   try {
-    const enTitle = analysis.english_titles?.[0];
-    const viTitle = analysis.title_ideas?.[0];
+    const enTitle = analysis?.english_titles?.[0];
+    const viTitle = analysis?.title_ideas?.[0];
     const title = viTitle || enTitle || detail.value?.title || props.previewVideo?.title || 'Ý tưởng video mới';
-    const enThumb = analysis.english_thumbnail_concepts?.[0];
-    const viThumb = analysis.thumbnail_concepts?.[0];
-    const notesParts = [
-      `Góc tiếp cận: ${analysis.content_angle}`,
-      enTitle ? `Tiêu đề EN gợi ý: ${enTitle}` : '',
-      viTitle && enTitle ? `Tiêu đề VN gợi ý: ${viTitle}` : '',
-      analysis.seo_description_en ? `Mô tả YouTube SEO (EN):\n${analysis.seo_description_en}` : '',
-      analysis.seo_tags_en ? `Tags YouTube Studio (${analysis.seo_tags_en.length}/480):\n${analysis.seo_tags_en}` : '',
-      analysis.intro_script_en ? `Kịch bản mở đầu (Intro EN):\n${analysis.intro_script_en}` : '',
-      analysis.hook_ideas?.[0] ? `Hook 0-5s (VN): "${analysis.hook_ideas[0]}"` : '',
-      enThumb
-        ? `Thumbnail EN (${enThumb.title_en}) | Overlay: "${enThumb.overlay_text_en}"\nPrompt Whisk (EN): ${enThumb.image_prompt_en}`
-        : '',
-      viThumb
-        ? `Thumbnail VN: ${viThumb.concept} (Chữ: "${viThumb.text_overlay}")`
-        : '',
-    ].filter(Boolean);
+
+    let notes = '';
+    if (analysis) {
+      const enThumb = analysis.english_thumbnail_concepts?.[0];
+      const viThumb = analysis.thumbnail_concepts?.[0];
+      const notesParts = [
+        `Góc tiếp cận: ${analysis.content_angle}`,
+        enTitle ? `Tiêu đề EN gợi ý: ${enTitle}` : '',
+        viTitle && enTitle ? `Tiêu đề VN gợi ý: ${viTitle}` : '',
+        analysis.seo_description_en ? `Mô tả YouTube SEO (EN):\n${analysis.seo_description_en}` : '',
+        analysis.seo_tags_en ? `Tags YouTube Studio (${analysis.seo_tags_en.length}/480):\n${analysis.seo_tags_en}` : '',
+        analysis.intro_script_en ? `Kịch bản mở đầu (Intro EN):\n${analysis.intro_script_en}` : '',
+        analysis.hook_ideas?.[0] ? `Hook 0-5s (VN): "${analysis.hook_ideas[0]}"` : '',
+        enThumb
+          ? `Thumbnail EN (${enThumb.title_en}) | Overlay: "${enThumb.overlay_text_en}"\nPrompt Whisk (EN): ${enThumb.image_prompt_en}`
+          : '',
+        viThumb
+          ? `Thumbnail VN: ${viThumb.concept} (Chữ: "${viThumb.text_overlay}")`
+          : '',
+      ].filter(Boolean);
+      notes = notesParts.join('\n\n').slice(0, 4950);
+    } else {
+      const vph = detail.value?.latestMeasuredVph ?? props.previewVideo?.latestMeasuredVph;
+      notes = `Kênh đối thủ: ${channelName.value}${vph ? ` | VPH đo được: ${formatExact(vph)}` : ''}`;
+    }
 
     await productionService.createProductionItem(
       {
         sourceVideoId: id,
         workingTitle: title,
         priority: 'high',
-        notes: notesParts.join('\n\n').slice(0, 4950),
+        notes,
       },
       explicitKey
     );
@@ -1315,6 +1342,19 @@ async function copyStudioPackage() {
     channelName.value
   );
   await copySnippet(formatted, 'Đã sao chép Trọn Gói YouTube Studio & Whisk (dán vào Notepad)!');
+}
+
+let backdropPressedOutside = false;
+
+function onBackdropPointerDown(e: PointerEvent) {
+  backdropPressedOutside = e.target === e.currentTarget;
+}
+
+function onBackdropPointerUp(e: PointerEvent) {
+  if (backdropPressedOutside && e.target === e.currentTarget) {
+    handleClose();
+  }
+  backdropPressedOutside = false;
 }
 
 function handleClose() {
@@ -1410,30 +1450,54 @@ function getSnapRatio(vph: number | null): number | null {
 </script>
 
 <style scoped>
-.em-drawer-backdrop {
+.em-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(2px);
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
-.em-drawer {
-  position: fixed;
-  top: 0;
-  right: 0;
-  z-index: 55;
-  height: 100dvh;
-  max-height: 100dvh;
-  width: 100%;
-  max-width: 672px;
+.em-drawer.em-modal {
+  position: relative;
+  width: 92vw;
+  max-width: 1180px;
+  max-height: 90vh;
+  max-height: 90dvh;
   background: var(--em-drawer-bg);
   color: var(--em-text);
-  border-left: 1px solid var(--em-border);
+  border: 1px solid var(--em-border-strong);
+  border-radius: 20px;
   box-shadow: var(--em-shadow-lg);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 639px) {
+  .em-modal-backdrop {
+    padding: 8px;
+  }
+  .em-drawer.em-modal {
+    width: 96vw;
+    max-height: 94vh;
+    max-height: 94dvh;
+    border-radius: 16px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .em-drawer.em-modal {
+    height: 90vh;
+    height: 90dvh;
+  }
 }
 
 .em-drawer__sticky-top {
@@ -1442,11 +1506,11 @@ function getSnapRatio(vph: number | null): number | null {
   z-index: 4;
   flex-shrink: 0;
   background: var(--em-drawer-bg);
+  border-bottom: 1px solid var(--em-border);
 }
 
 .em-drawer__header {
-  padding: 16px 20px;
-  border-bottom: 1px solid var(--em-border);
+  padding: 16px 24px 12px;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
@@ -1463,7 +1527,7 @@ function getSnapRatio(vph: number | null): number | null {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--em-text-muted);
 }
 
@@ -1491,12 +1555,13 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-drawer__title {
-  margin-top: 6px;
-  font-size: 16px;
+  margin: 6px 0 0;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.35;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -1504,16 +1569,17 @@ function getSnapRatio(vph: number | null): number | null {
 .em-drawer__close {
   padding: 8px;
   border-radius: 12px;
-  border: none;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--em-text-muted);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
 .em-drawer__close:hover {
   background: var(--em-surface-elevated);
+  border-color: var(--em-border);
   color: var(--em-text);
 }
 
@@ -1522,25 +1588,35 @@ function getSnapRatio(vph: number | null): number | null {
   height: 20px;
 }
 
-.em-drawer__tabs {
-  padding: 10px 20px 0;
-  border-bottom: 1px solid var(--em-border);
-  display: flex;
-  gap: 24px;
+.em-drawer__toolbar-bar {
+  padding: 8px 24px 0;
+  border-top: 1px solid var(--em-border);
   background: var(--em-surface-elevated);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
 }
 
-[data-theme="dark"] .em-drawer__tabs {
-  background: rgba(17, 17, 20, 0.72);
+[data-theme="dark"] .em-drawer__toolbar-bar {
+  background: rgba(17, 17, 20, 0.78);
+}
+
+.em-drawer__tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-wrap: wrap;
 }
 
 .em-drawer__tab {
-  padding: 0 0 12px;
+  padding: 6px 0 12px;
   border: none;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--em-text-muted);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
@@ -1565,6 +1641,14 @@ function getSnapRatio(vph: number | null): number | null {
   border-bottom-color: var(--em-accent-violet);
 }
 
+.em-sticky-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+
 .em-ai-sparkle,
 .em-ai-sparkle-white {
   width: 15px;
@@ -1579,19 +1663,76 @@ function getSnapRatio(vph: number | null): number | null {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px;
+  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+
+@media (min-width: 1024px) {
+  .em-drawer__body {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    padding: 20px 24px;
+  }
+}
+
+.em-grid-12 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+@media (min-width: 1024px) {
+  .em-grid-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 20px;
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+.em-col-5,
+.em-col-7 {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (min-width: 1024px) {
+  .em-col-5 {
+    grid-column: span 5 / span 5;
+  }
+  .em-col-7 {
+    grid-column: span 7 / span 7;
+  }
+  .em-col-scroll {
+    min-height: 0;
+    height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding-right: 4px;
+  }
+}
+
+.em-centered-state {
+  max-width: 640px;
+  width: 100%;
+  margin: auto;
+  padding: 16px 0;
 }
 
 .em-drawer__stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 18px;
 }
 
 .em-drawer__stack-sm {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 
 /* Compact Horizontal 16:9 Media Card */
@@ -1720,7 +1861,7 @@ function getSnapRatio(vph: number | null): number | null {
 
 /* Cards & Chart */
 .em-drawer__card {
-  padding: 16px;
+  padding: 20px;
   border-radius: 16px;
   background: var(--em-surface);
   border: 1px solid var(--em-border);
@@ -1787,7 +1928,7 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-chart-svg {
   width: 100%;
-  height: 190px;
+  height: 220px;
   overflow: visible;
   display: block;
 }
@@ -1866,34 +2007,53 @@ function getSnapRatio(vph: number | null): number | null {
   background: var(--em-surface);
   border: 1px solid var(--em-border);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 1024px) {
+  .em-drawer__table-card--desktop {
+    flex: 1;
+    min-height: 280px;
+  }
 }
 
 .em-drawer__table-head {
-  padding: 10px 16px;
+  padding: 12px 18px;
   background: var(--em-surface-elevated);
   border-bottom: 1px solid var(--em-border);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .em-drawer__table-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--em-text-muted);
 }
 
 .em-table-scroll {
   overflow-x: auto;
-  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  max-height: 320px;
   background: var(--em-surface);
+}
+
+@media (min-width: 1024px) {
+  .em-table-scroll--tall {
+    flex: 1;
+    max-height: none;
+  }
 }
 
 .em-snap-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: 13px;
   text-align: left;
   background: var(--em-surface);
 }
@@ -1995,39 +2155,6 @@ function getSnapRatio(vph: number | null): number | null {
   background: #6D28D9;
 }
 
-.em-drawer__prod-cta {
-  width: 100%;
-  padding: 13px 16px;
-  border-radius: 12px;
-  border: none;
-  background: #059669;
-  color: #FFFFFF;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  transition: background-color 150ms ease, opacity 150ms ease;
-}
-
-.em-drawer__prod-cta:hover:not(:disabled) {
-  background: #10B981;
-}
-
-.em-drawer__prod-cta svg {
-  width: 16px;
-  height: 16px;
-}
-
-.em-drawer__prod-cta.is-saved {
-  background: var(--em-accent-emerald-soft);
-  color: var(--em-accent-emerald);
-  border: 1px solid rgba(16, 185, 129, 0.3);
-  cursor: default;
-}
-
 /* AI Tab */
 .em-drawer__ai-ready {
   padding: 48px 16px;
@@ -2055,25 +2182,50 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-drawer__ai-ready-title {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .em-drawer__ai-ready-desc {
-  font-size: 12px;
+  font-size: 14px;
   color: var(--em-text-muted);
-  max-width: 360px;
-  line-height: 1.5;
+  max-width: 480px;
+  line-height: 1.6;
 }
 
 .em-btn {
-  padding: 8px 14px;
+  padding: 7px 14px;
   border-radius: 10px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   border: 1px solid var(--em-border);
   cursor: pointer;
-  transition: background-color 150ms ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.em-btn--prod {
+  background: #059669;
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+.em-btn--prod:hover:not(:disabled) {
+  background: #10B981;
+}
+
+.em-btn--prod svg {
+  width: 14px;
+  height: 14px;
+}
+
+.em-btn--prod.is-saved {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  border-color: rgba(16, 185, 129, 0.35);
+  cursor: default;
 }
 
 .em-btn--secondary,
@@ -2126,21 +2278,6 @@ function getSnapRatio(vph: number | null): number | null {
   flex-shrink: 0;
 }
 
-.em-ai-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.em-ai-toolbar-left {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .em-ai-saved-badge {
   padding: 3px 8px;
   border-radius: 7px;
@@ -2150,17 +2287,10 @@ function getSnapRatio(vph: number | null): number | null {
   color: var(--em-accent-emerald);
 }
 
-.em-ai-toolbar-right {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
 .em-btn--studio {
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 10px;
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 600;
   border: 1px solid rgba(16, 185, 129, 0.35);
   background: var(--em-accent-emerald-soft);
@@ -2173,13 +2303,13 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-ai-studio-block {
-  padding: 10px 12px;
+  padding: 14px 16px;
   border-radius: 12px;
   background: var(--em-bg);
   border: 1px solid var(--em-border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .em-ai-studio-head {
@@ -2187,7 +2317,7 @@ function getSnapRatio(vph: number | null): number | null {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--em-text-secondary);
 }
@@ -2200,9 +2330,9 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-ai-char-counter {
-  padding: 1px 7px;
+  padding: 2px 8px;
   border-radius: 9999px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -2218,8 +2348,8 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-ai-studio-text {
   margin: 0;
-  font-size: 12.5px;
-  line-height: 1.55;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--em-text);
   white-space: pre-wrap;
   word-break: break-word;
@@ -2227,11 +2357,11 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-ai-tags-text {
   color: var(--em-text-secondary);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 
 .em-ai-kicker {
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -2240,18 +2370,18 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-ai-para {
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 14.5px;
+  line-height: 1.65;
   color: var(--em-text);
 }
 
 .em-ai-para--muted {
   color: var(--em-text-secondary);
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .em-ai-divider {
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid var(--em-border);
 }
 
@@ -2260,9 +2390,9 @@ function getSnapRatio(vph: number | null): number | null {
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  line-height: 1.5;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.6;
   color: var(--em-text-secondary);
 }
 
@@ -2271,16 +2401,17 @@ function getSnapRatio(vph: number | null): number | null {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 12px;
+  padding: 12px 14px;
   border-radius: 12px;
   background: var(--em-bg);
   border: 1px solid var(--em-border);
 }
 
 .em-ai-item-text {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
-  line-height: 1.45;
+  line-height: 1.55;
+  min-width: 0;
 }
 
 .em-copy-btn {
@@ -2300,13 +2431,13 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-ai-thumb-box {
-  padding: 12px;
+  padding: 14px 16px;
   border-radius: 12px;
   background: var(--em-bg);
   border: 1px solid var(--em-border);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .em-ai-thumb-head {
@@ -2316,7 +2447,7 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-ai-thumb-idx {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--em-accent-amber);
 }
@@ -2324,8 +2455,9 @@ function getSnapRatio(vph: number | null): number | null {
 .em-ai-thumb-meta {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--em-text-secondary);
 }
 
@@ -2419,8 +2551,8 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-ai-prompt-text {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.55;
+  font-size: 13.5px;
+  line-height: 1.6;
   color: var(--em-text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
@@ -2496,7 +2628,11 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-skel--chart {
-  height: 190px;
+  height: 220px;
+}
+
+.em-skel--table {
+  height: 440px;
 }
 
 .em-skel--block {
@@ -2516,24 +2652,34 @@ function getSnapRatio(vph: number | null): number | null {
   }
 }
 
-/* Slide & Fade Transitions */
-.em-drawer-fade-enter-active,
-.em-drawer-fade-leave-active {
-  transition: opacity 220ms ease;
+/* Modal Fade & Pop Transitions */
+.em-modal-fade-enter-active,
+.em-modal-fade-leave-active {
+  transition: opacity 200ms ease;
 }
 
-.em-drawer-fade-enter-from,
-.em-drawer-fade-leave-to {
+.em-modal-fade-enter-active .em-modal,
+.em-modal-fade-leave-active .em-modal {
+  transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+}
+
+.em-modal-fade-enter-from,
+.em-modal-fade-leave-to {
   opacity: 0;
 }
 
-.em-drawer-slide-enter-active,
-.em-drawer-slide-leave-active {
-  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+.em-modal-fade-enter-from .em-modal,
+.em-modal-fade-leave-to .em-modal {
+  opacity: 0;
+  transform: scale(0.97) translateY(8px);
 }
 
-.em-drawer-slide-enter-from,
-.em-drawer-slide-leave-to {
-  transform: translateX(100%);
+@media (prefers-reduced-motion: reduce) {
+  .em-modal-fade-enter-active,
+  .em-modal-fade-leave-active,
+  .em-modal-fade-enter-active .em-modal,
+  .em-modal-fade-leave-active .em-modal {
+    transition: none;
+  }
 }
 </style>
