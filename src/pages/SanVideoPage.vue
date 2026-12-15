@@ -64,45 +64,102 @@
       <!-- 2. Unified Filter Bar -->
       <section class="sv-filter-bar" aria-label="Bộ lọc video">
         <div class="sv-filter-row">
-          <!-- 3 Sub-tabs -->
-          <div class="sv-subtabs" role="tablist" aria-label="Phân loại video">
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === 'potential'"
-              class="sv-subtab"
-              :class="{ 'is-active': activeTab === 'potential' }"
-              @click="setSubTab('potential')"
-            >
-              <span>Tiềm Năng</span>
-              <span class="sv-subtab-count sv-subtab-count--rose tabular-nums">{{ hotVideos.length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === 'velocity'"
-              class="sv-subtab"
-              :class="{ 'is-active': activeTab === 'velocity' }"
-              @click="setSubTab('velocity')"
-            >
-              <span>Đang Tăng Tốc</span>
-              <span class="sv-subtab-count tabular-nums">{{ risingVideos.length }}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              :aria-selected="activeTab === 'newest'"
-              class="sv-subtab"
-              :class="{ 'is-active': activeTab === 'newest' }"
-              @click="setSubTab('newest')"
-            >
-              <span>Mới Đăng</span>
-              <span class="sv-subtab-count tabular-nums">{{ allVideos.length }}</span>
-            </button>
+          <!-- 3 Sub-tabs (Horizontal Swipe on Mobile) -->
+          <div class="sv-subtabs-header">
+            <div class="sv-subtabs no-scrollbar" role="tablist" aria-label="Phân loại video">
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'potential'"
+                class="sv-subtab"
+                :class="{ 'is-active': activeTab === 'potential' }"
+                @click="setSubTab('potential')"
+              >
+                <span>Tiềm Năng</span>
+                <span class="sv-subtab-count sv-subtab-count--rose tabular-nums">{{ hotVideos.length }}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'velocity'"
+                class="sv-subtab"
+                :class="{ 'is-active': activeTab === 'velocity' }"
+                @click="setSubTab('velocity')"
+              >
+                <span>Đang Tăng Tốc</span>
+                <span class="sv-subtab-count tabular-nums">{{ risingVideos.length }}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                :aria-selected="activeTab === 'newest'"
+                class="sv-subtab"
+                :class="{ 'is-active': activeTab === 'newest' }"
+                @click="setSubTab('newest')"
+              >
+                <span>Mới Đăng</span>
+                <span class="sv-subtab-count tabular-nums">{{ allVideos.length }}</span>
+              </button>
+            </div>
+
+            <!-- Mobile Filter Collapsible Toggle Row (< 768px) -->
+            <div class="sv-mobile-bar">
+              <button
+                type="button"
+                class="sv-mobile-filter-btn"
+                :class="{ 'is-open': mobileFiltersOpen || activeFilterCount > 0 }"
+                :aria-expanded="mobileFiltersOpen"
+                @click="mobileFiltersOpen = !mobileFiltersOpen"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                </svg>
+                <span>Bộ lọc</span>
+                <span v-if="activeFilterCount > 0" class="sv-mobile-filter-badge tabular-nums">{{ activeFilterCount }}</span>
+              </button>
+
+              <div class="sv-mobile-bar__right">
+                <div class="sv-view-switch" role="group" aria-label="Chế độ hiển thị nhanh">
+                  <button
+                    type="button"
+                    class="sv-view-btn"
+                    :class="{ 'is-active': viewMode === 'grid' }"
+                    title="Lưới Thẻ"
+                    @click="setViewMode('grid')"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="sv-view-btn"
+                    :class="{ 'is-active': viewMode === 'table' }"
+                    title="Bảng Dữ Liệu"
+                    @click="setViewMode('table')"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                    </svg>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="sv-refresh-btn"
+                  :disabled="loading || backgroundRefreshing"
+                  title="Tải lại dữ liệu"
+                  @click="loadData({ forceRefresh: true })"
+                >
+                  <svg :class="{ 'em-spin': loading || backgroundRefreshing }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <!-- Filter Controls -->
-          <div class="sv-controls">
+          <!-- Filter Controls (Always visible on >= 768px; collapsible on mobile) -->
+          <div class="sv-controls" :class="{ 'is-mobile-open': mobileFiltersOpen }">
             <div class="sv-search-wrap">
               <svg class="sv-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -152,8 +209,8 @@
               <span class="sv-young-count tabular-nums">{{ youngHotCount }}</span>
             </button>
 
-            <!-- View Mode Switcher -->
-            <div class="sv-view-switch" role="group" aria-label="Chế độ hiển thị">
+            <!-- View Mode Switcher (Desktop/Tablet) -->
+            <div class="sv-view-switch sv-desktop-only" role="group" aria-label="Chế độ hiển thị">
               <button
                 type="button"
                 class="sv-view-btn"
@@ -182,7 +239,7 @@
 
             <button
               type="button"
-              class="sv-refresh-btn"
+              class="sv-refresh-btn sv-desktop-only"
               :disabled="loading || backgroundRefreshing"
               title="Tải lại dữ liệu từ Supabase"
               @click="loadData({ forceRefresh: true })"
@@ -580,8 +637,19 @@ const selectedChannelId = ref('all');
 const timeWindow = ref<TimeWindowKey>('all');
 const sortBy = ref<SortKey>('threshold');
 const youngOnly = ref(false);
+const mobileFiltersOpen = ref(false);
 const viewMode = ref<ViewModeKey>(loadSavedViewMode());
 const visibleLimit = ref(36);
+
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (searchQuery.value.trim()) count++;
+  if (selectedChannelId.value !== 'all') count++;
+  if (timeWindow.value !== 'all') count++;
+  if (sortBy.value !== 'threshold') count++;
+  if (youngOnly.value) count++;
+  return count;
+});
 
 const inProductionIds = ref<Set<string>>(new Set());
 const aiAnalyzedIds = ref<Set<string>>(new Set());
@@ -1047,24 +1115,37 @@ function getInitials(name: string): string {
 /* 4 KPI Cards */
 .sv-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .sv-kpi-grid {
+    gap: 14px;
+  }
 }
 
 @media (min-width: 1024px) {
   .sv-kpi-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .sv-kpi-card {
-  padding: 16px;
+  min-width: 0;
+  padding: 13px;
   border-radius: 16px;
   background: var(--em-surface);
   border: 1px solid var(--em-border);
   text-decoration: none;
   color: inherit;
   transition: border-color 150ms ease;
+}
+
+@media (min-width: 640px) {
+  .sv-kpi-card {
+    padding: 16px;
+  }
 }
 
 .sv-kpi-card--link:hover {
@@ -1104,7 +1185,7 @@ function getInitials(name: string): string {
 
 .sv-kpi-value {
   margin-top: 8px;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
   line-height: 1.15;
 }
@@ -1156,6 +1237,13 @@ function getInitials(name: string): string {
   }
 }
 
+.sv-subtabs-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
 .sv-subtabs {
   display: inline-flex;
   padding: 4px;
@@ -1166,6 +1254,88 @@ function getInitials(name: string): string {
   overflow-x: auto;
   max-width: 100%;
   flex-shrink: 0;
+}
+
+.sv-mobile-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sv-mobile-bar__right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sv-mobile-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sv-mobile-filter-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--em-text-muted);
+}
+
+.sv-mobile-filter-btn.is-open {
+  border-color: var(--em-border-strong);
+  background: var(--em-bg);
+}
+
+.sv-mobile-filter-badge {
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
+}
+
+@media (min-width: 768px) {
+  .sv-mobile-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .sv-desktop-only {
+    display: none !important;
+  }
+  .sv-controls:not(.is-mobile-open) {
+    display: none;
+  }
+  .sv-search-wrap {
+    max-width: none;
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .sv-select {
+    max-width: none;
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 40px;
+  }
+  .sv-search-input {
+    min-height: 40px;
+  }
+  .sv-young-toggle {
+    width: 100%;
+    justify-content: center;
+    min-height: 40px;
+  }
 }
 
 .sv-subtab {
@@ -1385,22 +1555,28 @@ function getInitials(name: string): string {
   height: 15px;
 }
 
-/* Video Grid */
+/* Video Grid (grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4) */
 .sv-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
 @media (min-width: 768px) {
   .sv-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1280px) {
   .sv-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .sv-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -1683,10 +1859,12 @@ function getInitials(name: string): string {
 
 .sv-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sv-table {
   width: 100%;
+  min-width: 720px;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;

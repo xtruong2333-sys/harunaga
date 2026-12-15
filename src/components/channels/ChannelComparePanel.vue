@@ -697,10 +697,12 @@ function getInitials(name: string): string {
 
 .cc-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .cc-table {
   width: 100%;
+  min-width: 680px;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;

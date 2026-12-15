@@ -467,7 +467,8 @@ onMounted(() => {
 }
 
 @media (max-width: 1024px) {
-  .rhythm-config-grid {
+  .rhythm-config-grid,
+  .skeleton-grid-2 {
     grid-template-columns: 1fr;
   }
 }

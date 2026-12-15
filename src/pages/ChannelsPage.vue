@@ -42,7 +42,7 @@
 
     <!-- 2. 3 Sub-Tabs Switcher -->
     <div class="ch-subtabs-wrap">
-      <div class="ch-subtabs" role="tablist" aria-label="Phân mục Kênh Đối Thủ">
+      <div class="ch-subtabs no-scrollbar" role="tablist" aria-label="Phân mục Kênh Đối Thủ">
         <button
           type="button"
           role="tab"
@@ -115,50 +115,93 @@
 
         <!-- Filter & Controls Bar -->
         <section class="ch-filter-bar">
-          <div class="ch-filter-pills" role="tablist">
-            <button
-              type="button"
-              class="ch-pill"
-              :class="{ 'is-active': currentFilter === 'all' }"
-              @click="currentFilter = 'all'"
-            >
-              Tất cả ({{ channelStore.totalCount }})
-            </button>
-            <button
-              type="button"
-              class="ch-pill"
-              :class="{ 'is-active': currentFilter === 'active' }"
-              @click="currentFilter = 'active'"
-            >
-              Đang theo dõi ({{ channelStore.activeCount }})
-            </button>
-            <button
-              type="button"
-              class="ch-pill"
-              :class="{ 'is-active': currentFilter === 'paused' }"
-              @click="currentFilter = 'paused'"
-            >
-              Tạm dừng ({{ channelStore.pausedCount }})
-            </button>
-            <button
-              type="button"
-              class="ch-pill"
-              :class="{ 'is-active': currentFilter === 'rising' }"
-              @click="currentFilter = 'rising'"
-            >
-              Đang tăng ({{ risingChannelsCount }})
-            </button>
-            <button
-              type="button"
-              class="ch-pill"
-              :class="{ 'is-active': currentFilter === 'archived' }"
-              @click="currentFilter = 'archived'"
-            >
-              Đã lưu trữ ({{ channelStore.archivedCount }})
-            </button>
+          <div class="ch-filter-top">
+            <div class="ch-filter-pills no-scrollbar" role="tablist">
+              <button
+                type="button"
+                class="ch-pill"
+                :class="{ 'is-active': currentFilter === 'all' }"
+                @click="currentFilter = 'all'"
+              >
+                Tất cả ({{ channelStore.totalCount }})
+              </button>
+              <button
+                type="button"
+                class="ch-pill"
+                :class="{ 'is-active': currentFilter === 'active' }"
+                @click="currentFilter = 'active'"
+              >
+                Đang theo dõi ({{ channelStore.activeCount }})
+              </button>
+              <button
+                type="button"
+                class="ch-pill"
+                :class="{ 'is-active': currentFilter === 'paused' }"
+                @click="currentFilter = 'paused'"
+              >
+                Tạm dừng ({{ channelStore.pausedCount }})
+              </button>
+              <button
+                type="button"
+                class="ch-pill"
+                :class="{ 'is-active': currentFilter === 'rising' }"
+                @click="currentFilter = 'rising'"
+              >
+                Đang tăng ({{ risingChannelsCount }})
+              </button>
+              <button
+                type="button"
+                class="ch-pill"
+                :class="{ 'is-active': currentFilter === 'archived' }"
+                @click="currentFilter = 'archived'"
+              >
+                Đã lưu trữ ({{ channelStore.archivedCount }})
+              </button>
+            </div>
+
+            <div class="ch-mobile-filter-bar">
+              <button
+                type="button"
+                class="ch-mobile-filter-btn"
+                :class="{ 'is-open': mobileFiltersOpen || activeFilterCount > 0 }"
+                :aria-expanded="mobileFiltersOpen"
+                @click="mobileFiltersOpen = !mobileFiltersOpen"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                </svg>
+                <span>Bộ lọc</span>
+                <span v-if="activeFilterCount > 0" class="ch-mobile-filter-badge tabular-nums">{{ activeFilterCount }}</span>
+              </button>
+
+              <div class="ch-view-switch" role="group" aria-label="Chế độ hiển thị nhanh">
+                <button
+                  type="button"
+                  class="ch-view-btn"
+                  :class="{ 'is-active': viewMode === 'grid' }"
+                  title="Lưới Thẻ"
+                  @click="setViewMode('grid')"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  class="ch-view-btn"
+                  :class="{ 'is-active': viewMode === 'table' }"
+                  title="Bảng"
+                  @click="setViewMode('table')"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+                  </svg>
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div class="ch-controls">
+          <div class="ch-controls" :class="{ 'is-mobile-open': mobileFiltersOpen }">
             <div class="ch-search-wrap">
               <svg class="ch-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
@@ -180,7 +223,7 @@
               <option value="name">Sắp xếp: Tên (A - Z)</option>
             </select>
 
-            <div class="ch-view-switch" role="group" aria-label="Chế độ hiển thị kênh">
+            <div class="ch-view-switch ch-desktop-only" role="group" aria-label="Chế độ hiển thị kênh">
               <button
                 type="button"
                 class="ch-view-btn"
@@ -494,6 +537,14 @@ const viewMode = ref<ChannelViewMode>(loadViewMode());
 const searchQuery = ref('');
 const currentFilter = ref<'all' | ChannelStatus | 'rising'>('all');
 const currentSort = ref<'newest' | 'name' | 'last_scan' | 'max_vph' | 'rising_count'>('newest');
+const mobileFiltersOpen = ref(false);
+
+const activeFilterCount = computed(() => {
+  let count = 0;
+  if (searchQuery.value.trim()) count++;
+  if (currentSort.value !== 'newest') count++;
+  return count;
+});
 
 const showAddModal = ref(false);
 const showBulkAddModal = ref(false);
@@ -974,21 +1025,34 @@ function getInitials(name: string): string {
 /* KPIs */
 .ch-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .ch-kpi-grid {
+    gap: 14px;
+  }
 }
 
 @media (min-width: 1024px) {
   .ch-kpi-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .ch-kpi-card {
-  padding: 16px;
+  min-width: 0;
+  padding: 13px;
   border-radius: 16px;
   background: var(--em-surface);
   border: 1px solid var(--em-border);
+}
+
+@media (min-width: 640px) {
+  .ch-kpi-card {
+    padding: 16px;
+  }
 }
 
 .ch-kpi-label {
@@ -998,8 +1062,14 @@ function getInitials(name: string): string {
 
 .ch-kpi-val {
   margin-top: 6px;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .ch-kpi-val {
+    font-size: 26px;
+  }
 }
 
 .ch-kpi-sub {
@@ -1027,13 +1097,31 @@ function getInitials(name: string): string {
   }
 }
 
+.ch-filter-top {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
 .ch-filter-pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 6px;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .ch-filter-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
 }
 
 .ch-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 6px 12px;
   border-radius: 9999px;
   border: 1px solid var(--em-border);
@@ -1042,6 +1130,72 @@ function getInitials(name: string): string {
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
+}
+
+.ch-mobile-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ch-mobile-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ch-mobile-filter-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--em-text-muted);
+}
+
+.ch-mobile-filter-btn.is-open {
+  border-color: var(--em-border-strong);
+  background: var(--em-bg);
+}
+
+.ch-mobile-filter-badge {
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--em-accent-rose-soft);
+  color: var(--em-accent-rose);
+}
+
+@media (min-width: 768px) {
+  .ch-mobile-filter-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .ch-desktop-only {
+    display: none !important;
+  }
+  .ch-controls:not(.is-mobile-open) {
+    display: none;
+  }
+  .ch-header-actions {
+    width: 100%;
+  }
+  .ch-search-wrap,
+  .ch-search-input,
+  .ch-select {
+    width: 100%;
+    min-height: 40px;
+  }
 }
 
 .ch-pill.is-active {
@@ -1122,22 +1276,28 @@ function getInitials(name: string): string {
   color: var(--em-text);
 }
 
-/* Channel Grid */
+/* Channel Grid (grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4) */
 .ch-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
 @media (min-width: 768px) {
   .ch-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (min-width: 1280px) {
   .ch-grid {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1536px) {
+  .ch-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -1351,10 +1511,12 @@ function getInitials(name: string): string {
 
 .ch-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .ch-table {
   width: 100%;
+  min-width: 720px;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;

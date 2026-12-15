@@ -86,36 +86,6 @@
           <ThemeToggle size="sm" />
         </div>
       </div>
-
-      <!-- Mobile Navigation Strip -->
-      <nav class="em-mobile-nav" aria-label="Điều hướng di động">
-        <router-link
-          v-for="tab in navTabs"
-          :key="`m-${tab.key}`"
-          :to="tab.to"
-          class="em-nav-pill"
-          :class="{ 'is-active': activeNavTab === tab.key }"
-        >
-          <span>{{ tab.label }}</span>
-          <span
-            v-if="tab.key === 'videos' && overThresholdCount !== null"
-            class="em-nav-badge em-nav-badge--rose tabular-nums"
-          >
-            {{ overThresholdCount }}
-          </span>
-          <span
-            v-else-if="tab.key === 'production' && productionCount !== null"
-            class="em-nav-badge em-nav-badge--emerald tabular-nums"
-          >
-            {{ productionCount }}
-          </span>
-          <span
-            v-else-if="tab.key === 'system'"
-            class="em-nav-dot animate-pulse-dot"
-            aria-hidden="true"
-          ></span>
-        </router-link>
-      </nav>
     </header>
 
     <!-- Main Workspace -->
@@ -124,6 +94,51 @@
         <slot />
       </div>
     </main>
+
+    <!-- Mobile Fixed Bottom Navigation Bar (< 768px) -->
+    <nav class="em-bottom-nav" aria-label="Điều hướng di động">
+      <router-link
+        v-for="tab in navTabs"
+        :key="`m-${tab.key}`"
+        :to="tab.to"
+        class="em-bottom-nav__item"
+        :class="{ 'is-active': activeNavTab === tab.key }"
+      >
+        <span class="em-bottom-nav__icon-wrap">
+          <svg v-if="tab.key === 'videos'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+          </svg>
+          <svg v-else-if="tab.key === 'channels'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <svg v-else-if="tab.key === 'production'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2" />
+          </svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+
+          <span
+            v-if="tab.key === 'videos' && overThresholdCount !== null"
+            class="em-bottom-nav__badge em-bottom-nav__badge--rose tabular-nums"
+          >
+            {{ overThresholdCount > 99 ? '99+' : overThresholdCount }}
+          </span>
+          <span
+            v-else-if="tab.key === 'production' && productionCount !== null"
+            class="em-bottom-nav__badge em-bottom-nav__badge--emerald tabular-nums"
+          >
+            {{ productionCount > 99 ? '99+' : productionCount }}
+          </span>
+          <span
+            v-else-if="tab.key === 'system'"
+            class="em-bottom-nav__dot animate-pulse-dot"
+            aria-hidden="true"
+          ></span>
+        </span>
+        <span class="em-bottom-nav__label">{{ tab.label }}</span>
+      </router-link>
+    </nav>
 
     <!-- Quick Search Command Palette (Ctrl+K) -->
     <CommandPaletteModal v-model="cmdOpen" />
@@ -237,10 +252,12 @@ onUnmounted(() => {
 <style scoped>
 .em-app-shell {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   background: var(--em-bg);
   color: var(--em-text);
+  overflow-x: clip;
 }
 
 /* Sticky Top Glass Navbar */
@@ -258,12 +275,26 @@ onUnmounted(() => {
 .em-navbar__inner {
   max-width: var(--em-container-max);
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 14px;
   height: var(--em-nav-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
+}
+
+@media (min-width: 768px) {
+  .em-navbar__inner {
+    padding: 0 16px;
+    gap: 10px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .em-navbar__inner {
+    padding: 0 24px;
+    gap: 12px;
+  }
 }
 
 /* Left Brand */
@@ -305,10 +336,23 @@ onUnmounted(() => {
 }
 
 .em-brand__title {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--em-text);
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .em-brand__title {
+    font-size: 13.5px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .em-brand__title {
+    font-size: 16px;
+  }
 }
 
 .em-brand__tag {
@@ -337,6 +381,7 @@ onUnmounted(() => {
   border-radius: 9999px;
   background: var(--em-surface-elevated);
   border: 1px solid var(--em-border);
+  min-width: 0;
 }
 
 @media (min-width: 768px) {
@@ -349,15 +394,24 @@ onUnmounted(() => {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 14px;
+  gap: 4px;
+  padding: 5px 8px;
   border-radius: 9999px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--em-text-muted);
   border: 1px solid transparent;
   text-decoration: none;
+  white-space: nowrap;
   transition: all 150ms ease;
+}
+
+@media (min-width: 1024px) {
+  .em-nav-pill {
+    gap: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+  }
 }
 
 .em-nav-pill:hover {
@@ -417,7 +471,7 @@ onUnmounted(() => {
 }
 
 .em-search-btn {
-  display: inline-flex;
+  display: none;
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
@@ -431,6 +485,12 @@ onUnmounted(() => {
   transition: background-color 150ms ease, color 150ms ease;
 }
 
+@media (min-width: 768px) {
+  .em-search-btn {
+    display: inline-flex;
+  }
+}
+
 .em-search-btn:hover {
   background: var(--em-surface-hover);
   color: var(--em-text);
@@ -441,7 +501,7 @@ onUnmounted(() => {
   display: none;
 }
 
-@media (min-width: 640px) {
+@media (min-width: 1024px) {
   .em-search-btn__label {
     display: inline;
   }
@@ -462,7 +522,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 7px 14px;
+  padding: 7px 11px;
   border-radius: 12px;
   font-size: 12px;
   font-weight: 600;
@@ -471,7 +531,14 @@ onUnmounted(() => {
   border: 1px solid transparent;
   cursor: pointer;
   box-shadow: var(--em-shadow-xs);
+  white-space: nowrap;
   transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+@media (min-width: 1024px) {
+  .em-scan-btn {
+    padding: 7px 14px;
+  }
 }
 
 .em-scan-btn:hover:not(:disabled) {
@@ -496,19 +563,111 @@ onUnmounted(() => {
   }
 }
 
-/* Mobile Strip */
-.em-mobile-nav {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 16px 10px;
-  overflow-x: auto;
+/* Mobile Fixed Bottom Navigation Bar (< 768px) */
+.em-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  background: var(--em-surface-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--em-border);
 }
 
 @media (min-width: 768px) {
-  .em-mobile-nav {
+  .em-bottom-nav {
     display: none;
   }
+}
+
+.em-bottom-nav__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 48px;
+  padding: 4px 2px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: var(--em-text-muted);
+  transition: color 150ms ease, background-color 150ms ease;
+}
+
+.em-bottom-nav__item.is-active {
+  color: var(--em-text);
+  background: var(--em-surface-elevated);
+}
+
+[data-theme="dark"] .em-bottom-nav__item.is-active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.em-bottom-nav__icon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+}
+
+.em-bottom-nav__icon-wrap svg {
+  width: 19px;
+  height: 19px;
+}
+
+.em-bottom-nav__item.is-active .em-bottom-nav__icon-wrap svg {
+  color: var(--em-accent-rose);
+}
+
+.em-bottom-nav__label {
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.em-bottom-nav__badge {
+  position: absolute;
+  top: -5px;
+  right: -14px;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 9999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.em-bottom-nav__badge--rose {
+  background: var(--em-accent-rose);
+  color: #FFFFFF;
+}
+
+.em-bottom-nav__badge--emerald {
+  background: var(--em-accent-emerald);
+  color: #FFFFFF;
+}
+
+.em-bottom-nav__dot {
+  position: absolute;
+  top: -1px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--em-accent-emerald);
 }
 
 /* Main Workspace */
@@ -517,10 +676,10 @@ onUnmounted(() => {
   width: 100%;
   max-width: var(--em-container-max);
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 16px 12px calc(82px + env(safe-area-inset-bottom));
 }
 
-@media (min-width: 640px) {
+@media (min-width: 768px) {
   .em-main {
     padding: 24px;
   }
@@ -528,5 +687,6 @@ onUnmounted(() => {
 
 .em-main__inner {
   width: 100%;
+  min-width: 0;
 }
 </style>

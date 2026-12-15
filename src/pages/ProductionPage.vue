@@ -124,7 +124,7 @@
     </section>
 
     <!-- 4. Main Content -->
-    <main class="pr-stage">
+    <section class="pr-stage" aria-label="Nội dung Tiến Độ Sản Xuất">
       <!-- Skeleton -->
       <div v-if="loading && items.length === 0" class="pr-kanban-scroll">
         <div class="pr-kanban-track">
@@ -407,7 +407,7 @@
           </table>
         </div>
       </div>
-    </main>
+    </section>
 
     <!-- Modals (100% logic gốc) -->
     <ProductionEditModal
@@ -884,21 +884,34 @@ onMounted(() => {
 /* KPIs */
 .pr-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .pr-kpi-grid {
+    gap: 14px;
+  }
 }
 
 @media (min-width: 1024px) {
   .pr-kpi-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .pr-kpi-card {
-  padding: 16px;
+  min-width: 0;
+  padding: 13px;
   border-radius: 16px;
   background: var(--em-surface);
   border: 1px solid var(--em-border);
+}
+
+@media (min-width: 640px) {
+  .pr-kpi-card {
+    padding: 16px;
+  }
 }
 
 .pr-kpi-label {
@@ -908,8 +921,14 @@ onMounted(() => {
 
 .pr-kpi-val {
   margin-top: 6px;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .pr-kpi-val {
+    font-size: 26px;
+  }
 }
 
 .pr-kpi-sub {
@@ -981,6 +1000,15 @@ onMounted(() => {
   cursor: pointer;
 }
 
+@media (max-width: 767px) {
+  .pr-search-wrap,
+  .pr-search-input,
+  .pr-select {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+
 .pr-clear-btn {
   padding: 6px 10px;
   border-radius: 10px;
@@ -1026,12 +1054,20 @@ onMounted(() => {
   box-shadow: var(--em-shadow-xs);
 }
 
-/* Kanban Board with smooth horizontal scroll */
+/* Kanban Board with smooth horizontal scroll (snap-x snap-mandatory on Mobile) */
 .pr-kanban-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   padding-bottom: 12px;
   scrollbar-width: thin;
   scrollbar-color: var(--em-scrollbar-thumb) transparent;
+}
+
+@media (max-width: 767px) {
+  .pr-kanban-scroll {
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 12px;
+  }
 }
 
 .pr-kanban-scroll::-webkit-scrollbar {
@@ -1069,6 +1105,14 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .pr-col {
+    width: 85vw;
+    min-width: 85vw;
+    scroll-snap-align: center;
+  }
 }
 
 .pr-col__head {
@@ -1300,10 +1344,12 @@ onMounted(() => {
 
 .pr-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pr-table {
   width: 100%;
+  min-width: 720px;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;

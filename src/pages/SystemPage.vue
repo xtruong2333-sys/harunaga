@@ -39,7 +39,7 @@
 
     <!-- 2. 2 Sub-tabs Switcher -->
     <div class="sys-subtabs-wrap">
-      <div class="sys-subtabs" role="tablist" aria-label="Phân mục Hệ Thống">
+      <div class="sys-subtabs no-scrollbar" role="tablist" aria-label="Phân mục Hệ Thống">
         <button
           type="button"
           role="tab"
@@ -293,7 +293,7 @@
 
         <!-- Filter Bar -->
         <section class="sys-filter-bar">
-          <div class="sys-status-pills" role="tablist">
+          <div class="sys-status-pills no-scrollbar" role="tablist">
             <button
               type="button"
               class="sys-pill"
@@ -900,23 +900,36 @@ function formatVnDateTime(iso: string): string {
 /* KPIs */
 .sys-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .sys-kpi-grid {
+    gap: 14px;
+  }
 }
 
 @media (min-width: 1024px) {
   .sys-kpi-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .sys-kpi-card {
-  padding: 16px;
+  min-width: 0;
+  padding: 13px;
   border-radius: 16px;
   background: var(--em-surface);
   border: 1px solid var(--em-border);
   text-align: left;
   color: inherit;
+}
+
+@media (min-width: 640px) {
+  .sys-kpi-card {
+    padding: 16px;
+  }
 }
 
 .sys-kpi-card--btn {
@@ -935,8 +948,14 @@ function formatVnDateTime(iso: string): string {
 
 .sys-kpi-val {
   margin-top: 6px;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 700;
+}
+
+@media (min-width: 640px) {
+  .sys-kpi-val {
+    font-size: 24px;
+  }
 }
 
 .sys-kpi-sub {
@@ -966,11 +985,22 @@ function formatVnDateTime(iso: string): string {
 
 .sys-status-pills {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
   gap: 6px;
+  max-width: 100%;
+}
+
+@media (min-width: 768px) {
+  .sys-status-pills {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
 }
 
 .sys-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 6px 12px;
   border-radius: 9999px;
   border: 1px solid var(--em-border);
@@ -1005,6 +1035,17 @@ function formatVnDateTime(iso: string): string {
   outline: none;
 }
 
+@media (max-width: 767px) {
+  .sys-header-actions {
+    width: 100%;
+  }
+  .sys-search-input,
+  .sys-select {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+
 /* Tables */
 .sys-table-card {
   border-radius: 16px;
@@ -1026,24 +1067,27 @@ function formatVnDateTime(iso: string): string {
 
 .sys-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .sys-table {
   width: 100%;
+  min-width: 660px;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;
 }
 
 .sys-table th {
-  padding: 10px 12px;
+  padding: 10px;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .sys-table td {
-  padding: 11px 12px;
+  padding: 10px;
   vertical-align: middle;
 }
 

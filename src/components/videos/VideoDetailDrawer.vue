@@ -1466,7 +1466,7 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-drawer.em-modal {
   position: relative;
-  width: 92vw;
+  width: 95vw;
   max-width: 1180px;
   max-height: 90vh;
   max-height: 90dvh;
@@ -1481,20 +1481,83 @@ function getSnapRatio(vph: number | null): number | null {
   overscroll-behavior: contain;
 }
 
-@media (max-width: 639px) {
+/* Mobile (< 768px): Bottom Sheet near full-screen */
+@media (max-width: 767px) {
   .em-modal-backdrop {
-    padding: 8px;
+    align-items: flex-end;
+    padding: 0;
   }
   .em-drawer.em-modal {
-    width: 96vw;
-    max-height: 94vh;
+    width: 100%;
+    max-width: 100%;
+    height: 94vh;
+    height: 94dvh;
     max-height: 94dvh;
-    border-radius: 16px;
+    border-radius: 20px 20px 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+  .em-drawer__header {
+    padding: 14px 16px 10px;
+    gap: 10px;
+  }
+  .em-drawer__title {
+    font-size: 16px;
+  }
+  .em-drawer__toolbar-bar {
+    padding: 6px 16px 0;
+    gap: 8px;
+  }
+  .em-drawer__tabs {
+    width: 100%;
+    gap: 18px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .em-drawer__tabs::-webkit-scrollbar {
+    display: none;
+  }
+  .em-sticky-actions {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 10px;
+    scrollbar-width: none;
+  }
+  .em-sticky-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .em-sticky-actions > * {
+    flex-shrink: 0;
+  }
+  .em-drawer__body {
+    padding: 16px 14px calc(24px + env(safe-area-inset-bottom));
+  }
+  .em-copy-btn,
+  .em-btn,
+  .em-btn--studio,
+  .em-range-btn,
+  .em-drawer__tab {
+    min-height: 40px;
+  }
+  .em-copy-btn {
+    padding: 8px 14px;
+    font-size: 12.5px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .em-modal-fade-enter-from .em-modal,
+  .em-modal-fade-leave-to .em-modal {
+    transform: translateY(36px);
   }
 }
 
 @media (min-width: 1024px) {
   .em-drawer.em-modal {
+    width: 92vw;
     height: 90vh;
     height: 90dvh;
   }
@@ -2052,6 +2115,7 @@ function getSnapRatio(vph: number | null): number | null {
 
 .em-snap-table {
   width: 100%;
+  min-width: 500px;
   border-collapse: collapse;
   font-size: 13px;
   text-align: left;

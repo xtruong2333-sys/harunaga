@@ -707,10 +707,12 @@ onMounted(() => {
 
 .cs-table-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .cs-table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   font-size: 12px;
   text-align: left;
