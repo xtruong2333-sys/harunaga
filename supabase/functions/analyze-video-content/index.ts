@@ -25,12 +25,20 @@ interface ThumbnailConcept {
   text_overlay: string;
 }
 
+interface EnglishThumbnailConcept {
+  title_en: string;
+  overlay_text_en: string;
+  image_prompt_en: string;
+}
+
 interface AiAnalysisResult {
   summary: string;
   content_angle: string;
   why_it_may_attract_attention: string[];
   title_ideas: string[];
   thumbnail_concepts: ThumbnailConcept[];
+  english_titles: string[];
+  english_thumbnail_concepts: EnglishThumbnailConcept[];
   hook_ideas: string[];
   originality_note: string;
 }
@@ -178,13 +186,18 @@ QUY TẮC BẢO VỆ VÀ AN TOÀN TUYỆT ĐỐI:
    - Không bịa đặt tình tiết bên trong video nếu metadata không cung cấp.
 
 BẮT BUỘC TRẢ VỀ ĐÚNG CẤU TRÚC JSON SCHEMA:
-- why_it_may_attract_attention: đúng 3 lý do
-- title_ideas: đúng 5 tiêu đề
-- thumbnail_concepts: đúng 3 concept, mỗi concept gồm concept, visual_focus, text_overlay
-- hook_ideas: đúng 3 câu mở đầu (0-5 giây đầu)
-- summary: tóm tắt ngắn gọn
-- content_angle: góc tiếp cận
-- originality_note: lời khuyên sáng tạo độc bản`;
+- summary: tóm tắt ngắn gọn bằng tiếng Việt
+- content_angle: góc tiếp cận bằng tiếng Việt
+- why_it_may_attract_attention: đúng 3 lý do bằng tiếng Việt
+- title_ideas: đúng 5 tiêu đề tiếng Việt
+- thumbnail_concepts: đúng 3 concept tiếng Việt, mỗi concept gồm concept, visual_focus, text_overlay
+- english_titles: đúng 5 tiêu đề tiếng Anh tự nhiên theo phong cách YouTube quốc tế, tối ưu sự tò mò và tỷ lệ nhấp (CTR)
+- english_thumbnail_concepts: đúng 3 concept Thumbnail tiếng Anh, mỗi concept gồm:
+  + title_en: tên ngắn gọn của concept bằng tiếng Anh
+  + overlay_text_en: chữ chèn trên ảnh cực ngắn (chỉ 2-4 từ tiếng Anh dễ đọc trên điện thoại)
+  + image_prompt_en: câu lệnh tạo ảnh tiếng Anh chi tiết (mô tả chủ thể chính, hành động, bố cục tương phản cao, ánh sáng điện ảnh, tỷ lệ 16:9, ghi rõ "no text, no words, clean image" để copy dán thẳng vào công cụ tạo ảnh AI)
+- hook_ideas: đúng 3 câu mở đầu (0-5 giây đầu) bằng tiếng Việt
+- originality_note: lời khuyên sáng tạo độc bản bằng tiếng Việt`;
 
     const userPrompt = `Hãy phân tích dữ liệu video đối thủ sau đây và trả về structured JSON theo đúng schema:
 <video_metadata>
@@ -208,6 +221,8 @@ Tăng trưởng snapshot: ${viewDeltaText}
           "why_it_may_attract_attention",
           "title_ideas",
           "thumbnail_concepts",
+          "english_titles",
+          "english_thumbnail_concepts",
           "hook_ideas",
           "originality_note",
         ],
@@ -249,7 +264,30 @@ Tăng trưởng snapshot: ${viewDeltaText}
                 text_overlay: { type: "string", description: "Chữ trên thumbnail" },
               },
             },
-            description: "Chính xác 3 gợi ý concept hình thu nhỏ",
+            description: "Chính xác 3 gợi ý concept hình thu nhỏ tiếng Việt",
+          },
+          english_titles: {
+            type: "array",
+            minItems: 5,
+            maxItems: 5,
+            items: { type: "string" },
+            description: "Exactly 5 natural, high-CTR international YouTube titles in English",
+          },
+          english_thumbnail_concepts: {
+            type: "array",
+            minItems: 3,
+            maxItems: 3,
+            items: {
+              type: "object",
+              required: ["title_en", "overlay_text_en", "image_prompt_en"],
+              additionalProperties: false,
+              properties: {
+                title_en: { type: "string", description: "Short English concept name" },
+                overlay_text_en: { type: "string", description: "Ultra-short 2-4 word English overlay text readable on mobile" },
+                image_prompt_en: { type: "string", description: "Detailed English AI image prompt covering subject, action, high-contrast composition, lighting, 16:9 aspect ratio, and no text in image" },
+              },
+            },
+            description: "Exactly 3 English thumbnail concepts with short overlay text and AI image generation prompt",
           },
           hook_ideas: {
             type: "array",
@@ -289,7 +327,7 @@ Tăng trưởng snapshot: ${viewDeltaText}
             json_schema: jsonSchema,
           },
           reasoning_effort: "low",
-          max_tokens: 3000,
+          max_tokens: 4200,
         }),
         signal: controller.signal,
       });
@@ -411,14 +449,16 @@ Tăng trưởng snapshot: ${viewDeltaText}
     const reasonsValid = Array.isArray(parsed.why_it_may_attract_attention) && parsed.why_it_may_attract_attention.length === 3;
     const titlesValid = Array.isArray(parsed.title_ideas) && parsed.title_ideas.length === 5;
     const thumbsValid = Array.isArray(parsed.thumbnail_concepts) && parsed.thumbnail_concepts.length === 3;
+    const enTitlesValid = Array.isArray(parsed.english_titles) && parsed.english_titles.length === 5;
+    const enThumbsValid = Array.isArray(parsed.english_thumbnail_concepts) && parsed.english_thumbnail_concepts.length === 3;
     const hooksValid = Array.isArray(parsed.hook_ideas) && parsed.hook_ideas.length === 3;
     const stringsValid = Boolean(parsed.summary && parsed.content_angle && parsed.originality_note);
 
-    if (!reasonsValid || !titlesValid || !thumbsValid || !hooksValid || !stringsValid) {
+    if (!reasonsValid || !titlesValid || !thumbsValid || !enTitlesValid || !enThumbsValid || !hooksValid || !stringsValid) {
       return new Response(
         JSON.stringify({
           success: false,
-          error: "Dữ liệu phân tích AI không đúng số lượng trường thông tin bắt buộc (cần đúng 3 lý do, 5 tiêu đề, 3 thumbnail, 3 hook).",
+          error: "Dữ liệu phân tích AI không đúng số lượng trường thông tin bắt buộc (cần đúng 3 lý do, 5 tiêu đề VN, 5 tiêu đề EN, 3 thumbnail VN, 3 thumbnail EN, 3 hook).",
         }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -433,6 +473,12 @@ Tăng trưởng snapshot: ${viewDeltaText}
         concept: String(t.concept || ""),
         visual_focus: String(t.visual_focus || ""),
         text_overlay: String(t.text_overlay || ""),
+      })),
+      english_titles: parsed.english_titles.map((s: any) => String(s)),
+      english_thumbnail_concepts: parsed.english_thumbnail_concepts.map((t: any) => ({
+        title_en: String(t.title_en || ""),
+        overlay_text_en: String(t.overlay_text_en || ""),
+        image_prompt_en: String(t.image_prompt_en || ""),
       })),
       hook_ideas: parsed.hook_ideas.map((s: any) => String(s)),
       originality_note: String(parsed.originality_note),

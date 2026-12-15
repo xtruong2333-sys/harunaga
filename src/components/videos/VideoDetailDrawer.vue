@@ -520,54 +520,145 @@
               </div>
 
               <!-- Title Suggestions -->
-              <div class="em-drawer__card em-drawer__stack-sm">
-                <div class="em-ai-kicker">Gợi ý Tiêu đề mới ({{ currentAnalysis.title_ideas.length }})</div>
-                <div
-                  v-for="(title, idx) in currentAnalysis.title_ideas"
-                  :key="idx"
-                  class="em-ai-item-row"
-                >
-                  <span class="em-ai-item-text">
-                    <b class="em-text-violet">#{{ idx + 1 }}</b> {{ title }}
-                  </span>
-                  <button
-                    type="button"
-                    class="em-copy-btn"
-                    @click="copySnippet(title, `Đã sao chép tiêu đề #${idx + 1}`)"
+              <div
+                v-if="englishTitles.length || vietnameseTitles.length"
+                class="em-drawer__card em-drawer__stack-sm"
+              >
+                <!-- English Titles Group -->
+                <template v-if="englishTitles.length">
+                  <div class="em-ai-kicker-row">
+                    <span class="em-ai-kicker em-text-emerald">Tiêu đề Tiếng Anh ({{ englishTitles.length }})</span>
+                    <span class="em-ai-lang-pill em-ai-lang-pill--en">EN · CTR</span>
+                  </div>
+                  <div
+                    v-for="(title, idx) in englishTitles"
+                    :key="`en-title-${idx}`"
+                    class="em-ai-item-row"
                   >
-                    Copy
-                  </button>
-                </div>
-              </div>
-
-              <!-- Thumbnail Concepts -->
-              <div class="em-drawer__card em-drawer__stack-sm">
-                <div class="em-ai-kicker em-text-amber">Concept Thumbnail 16:9 đề xuất</div>
-                <div
-                  v-for="(thumb, idx) in currentAnalysis.thumbnail_concepts"
-                  :key="idx"
-                  class="em-ai-thumb-box"
-                >
-                  <div class="em-ai-thumb-head">
-                    <span class="em-ai-thumb-idx">Concept #{{ idx + 1 }}</span>
+                    <span class="em-ai-item-text">
+                      <b class="em-text-emerald">#{{ idx + 1 }}</b> {{ title }}
+                    </span>
                     <button
                       type="button"
                       class="em-copy-btn"
-                      @click="copySnippet(`${thumb.concept} | Hình ảnh: ${thumb.visual_focus} | Chữ: ${thumb.text_overlay}`, `Đã sao chép Concept #${idx + 1}`)"
+                      @click="copySnippet(title, `Đã sao chép tiêu đề EN #${idx + 1}`)"
                     >
                       Copy
                     </button>
                   </div>
-                  <p class="em-ai-para">{{ thumb.concept }}</p>
-                  <div class="em-ai-thumb-meta">
-                    <span><b>Trọng tâm:</b> {{ thumb.visual_focus }}</span>
-                    <span><b>Chữ overlay:</b> "{{ thumb.text_overlay }}"</span>
+                </template>
+
+                <!-- Vietnamese Titles Group -->
+                <div
+                  v-if="vietnameseTitles.length"
+                  :class="{ 'em-ai-divider': englishTitles.length > 0 }"
+                  class="em-drawer__stack-sm"
+                >
+                  <div class="em-ai-kicker-row">
+                    <span class="em-ai-kicker">Tiêu đề Tiếng Việt ({{ vietnameseTitles.length }})</span>
+                    <span class="em-ai-lang-pill">VI</span>
+                  </div>
+                  <div
+                    v-for="(title, idx) in vietnameseTitles"
+                    :key="`vi-title-${idx}`"
+                    class="em-ai-item-row"
+                  >
+                    <span class="em-ai-item-text">
+                      <b class="em-text-violet">#{{ idx + 1 }}</b> {{ title }}
+                    </span>
+                    <button
+                      type="button"
+                      class="em-copy-btn"
+                      @click="copySnippet(title, `Đã sao chép tiêu đề #${idx + 1}`)"
+                    >
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Thumbnail Concepts -->
+              <div
+                v-if="englishThumbnails.length || vietnameseThumbnails.length"
+                class="em-drawer__card em-drawer__stack-sm"
+              >
+                <div class="em-ai-kicker em-text-amber">Concept Thumbnail 16:9 đề xuất</div>
+
+                <!-- English Thumbnail Concepts + AI Image Prompts -->
+                <template v-if="englishThumbnails.length">
+                  <div class="em-ai-sublabel">Phiên bản Tiếng Anh & Prompt tạo ảnh ({{ englishThumbnails.length }})</div>
+                  <div
+                    v-for="(thumb, idx) in englishThumbnails"
+                    :key="`en-thumb-${idx}`"
+                    class="em-ai-thumb-box"
+                  >
+                    <div class="em-ai-thumb-head">
+                      <span class="em-ai-thumb-idx em-text-emerald">Concept EN #{{ idx + 1 }}</span>
+                      <button
+                        type="button"
+                        class="em-copy-btn"
+                        @click="copySnippet(`${thumb.title_en} | Overlay: ${thumb.overlay_text_en} | Prompt: ${thumb.image_prompt_en}`, `Đã sao chép Concept EN #${idx + 1}`)"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <p class="em-ai-para em-font-bold">{{ thumb.title_en }}</p>
+                    <div class="em-ai-overlay-en">
+                      <span class="em-ai-overlay-label">Chữ overlay (EN):</span>
+                      <span class="em-ai-overlay-chip">"{{ thumb.overlay_text_en }}"</span>
+                    </div>
+                    <div class="em-ai-prompt-box">
+                      <div class="em-ai-prompt-head">
+                        <span>Prompt tạo ảnh (EN)</span>
+                        <button
+                          type="button"
+                          class="em-copy-btn em-copy-btn--prompt"
+                          @click="copySnippet(thumb.image_prompt_en, `Đã sao chép Prompt tạo ảnh #${idx + 1}`)"
+                        >
+                          Copy Prompt
+                        </button>
+                      </div>
+                      <p class="em-ai-prompt-text">{{ thumb.image_prompt_en }}</p>
+                    </div>
+                  </div>
+                </template>
+
+                <!-- Vietnamese Thumbnail Concepts -->
+                <div
+                  v-if="vietnameseThumbnails.length"
+                  :class="{ 'em-ai-divider': englishThumbnails.length > 0 }"
+                  class="em-drawer__stack-sm"
+                >
+                  <div class="em-ai-sublabel">Gợi ý Tiếng Việt ({{ vietnameseThumbnails.length }})</div>
+                  <div
+                    v-for="(thumb, idx) in vietnameseThumbnails"
+                    :key="`vi-thumb-${idx}`"
+                    class="em-ai-thumb-box"
+                  >
+                    <div class="em-ai-thumb-head">
+                      <span class="em-ai-thumb-idx">Concept #{{ idx + 1 }}</span>
+                      <button
+                        type="button"
+                        class="em-copy-btn"
+                        @click="copySnippet(`${thumb.concept} | Hình ảnh: ${thumb.visual_focus} | Chữ: ${thumb.text_overlay}`, `Đã sao chép Concept #${idx + 1}`)"
+                      >
+                        Copy
+                      </button>
+                    </div>
+                    <p class="em-ai-para">{{ thumb.concept }}</p>
+                    <div class="em-ai-thumb-meta">
+                      <span><b>Trọng tâm:</b> {{ thumb.visual_focus }}</span>
+                      <span><b>Chữ overlay:</b> "{{ thumb.text_overlay }}"</span>
+                    </div>
                   </div>
                 </div>
               </div>
 
               <!-- Hooks -->
-              <div class="em-drawer__card em-drawer__card--violet em-drawer__stack-sm">
+              <div
+                v-if="currentAnalysis.hook_ideas?.length"
+                class="em-drawer__card em-drawer__card--violet em-drawer__stack-sm"
+              >
                 <div class="em-ai-kicker em-text-violet">Hook mở đầu (0–5 giây đầu)</div>
                 <div
                   v-for="(hook, idx) in currentAnalysis.hook_ideas"
@@ -675,6 +766,11 @@ const currentAnalysis = computed<AiContentAnalysis | null>(() => {
   if (!props.videoId) return null;
   return aiCache.value[props.videoId] || null;
 });
+
+const englishTitles = computed(() => currentAnalysis.value?.english_titles ?? []);
+const vietnameseTitles = computed(() => currentAnalysis.value?.title_ideas ?? []);
+const englishThumbnails = computed(() => currentAnalysis.value?.english_thumbnail_concepts ?? []);
+const vietnameseThumbnails = computed(() => currentAnalysis.value?.thumbnail_concepts ?? []);
 
 const isInProduction = computed(() => {
   if (!props.videoId) return false;
@@ -970,12 +1066,21 @@ async function handlePushAiToProduction(explicitKey?: string) {
   pushingToProduction.value = true;
   accessKeyError.value = null;
   try {
-    const title = analysis.title_ideas?.[0] || detail.value?.title || props.previewVideo?.title || 'Ý tưởng video mới';
+    const enTitle = analysis.english_titles?.[0];
+    const viTitle = analysis.title_ideas?.[0];
+    const title = viTitle || enTitle || detail.value?.title || props.previewVideo?.title || 'Ý tưởng video mới';
+    const enThumb = analysis.english_thumbnail_concepts?.[0];
+    const viThumb = analysis.thumbnail_concepts?.[0];
     const notesParts = [
       `Góc tiếp cận: ${analysis.content_angle}`,
+      enTitle ? `Tiêu đề EN gợi ý: ${enTitle}` : '',
+      viTitle && enTitle ? `Tiêu đề VN gợi ý: ${viTitle}` : '',
       analysis.hook_ideas?.[0] ? `Hook 0-5s: "${analysis.hook_ideas[0]}"` : '',
-      analysis.thumbnail_concepts?.[0]
-        ? `Thumbnail: ${analysis.thumbnail_concepts[0].concept} (Chữ: "${analysis.thumbnail_concepts[0].text_overlay}")`
+      enThumb
+        ? `Thumbnail EN: ${enThumb.title_en} | Overlay: "${enThumb.overlay_text_en}"\nPrompt tạo ảnh (EN): ${enThumb.image_prompt_en}`
+        : '',
+      viThumb
+        ? `Thumbnail VN: ${viThumb.concept} (Chữ: "${viThumb.text_overlay}")`
         : '',
     ].filter(Boolean);
 
@@ -1941,6 +2046,103 @@ function getSnapRatio(vph: number | null): number | null {
   gap: 2px;
   font-size: 12px;
   color: var(--em-text-secondary);
+}
+
+.em-ai-kicker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.em-ai-lang-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+  color: var(--em-text-muted);
+}
+
+.em-ai-lang-pill--en {
+  background: var(--em-accent-emerald-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--em-accent-emerald);
+}
+
+.em-ai-sublabel {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--em-text-secondary);
+}
+
+.em-ai-overlay-en {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.em-ai-overlay-label {
+  color: var(--em-text-secondary);
+  font-weight: 600;
+}
+
+.em-ai-overlay-chip {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--em-accent-amber-soft, rgba(245, 158, 11, 0.14));
+  color: var(--em-accent-amber);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+}
+
+.em-ai-prompt-box {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.em-ai-prompt-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--em-text-muted);
+}
+
+.em-copy-btn--prompt {
+  text-transform: none;
+  letter-spacing: 0;
+  background: var(--em-accent-violet-soft);
+  border-color: rgba(139, 92, 246, 0.3);
+  color: var(--em-accent-violet);
+}
+
+.em-copy-btn--prompt:hover {
+  background: rgba(139, 92, 246, 0.2);
+}
+
+.em-ai-prompt-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--em-text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .em-ai-note {

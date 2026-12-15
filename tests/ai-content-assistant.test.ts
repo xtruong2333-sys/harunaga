@@ -393,7 +393,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
 
     it('giới hạn token hợp lý max_tokens để bảo toàn quota miễn phí', () => {
-      expect(edgeFuncContent).toContain('max_tokens: 3000');
+      expect(edgeFuncContent).toContain('max_tokens: 4200');
     });
   });
 
@@ -1604,6 +1604,129 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
           optionsSpy.mockRestore();
           contextSpy.mockRestore();
           createProdSpy.mockRestore();
+        }
+      });
+    });
+
+    // 23. Song ngữ Anh - Việt cho Tiêu đề & Concept Thumbnail Prompt
+    describe('23. Nâng cấp song ngữ Anh - Việt (english_titles & english_thumbnail_concepts)', () => {
+      it('A. Edge Function analyze-video-content định nghĩa đầy đủ english_titles và english_thumbnail_concepts trong json_schema', () => {
+        const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
+        const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
+
+        expect(edgeFuncContent).toContain('"english_titles"');
+        expect(edgeFuncContent).toContain('"english_thumbnail_concepts"');
+        expect(edgeFuncContent).toContain('"title_en"');
+        expect(edgeFuncContent).toContain('"overlay_text_en"');
+        expect(edgeFuncContent).toContain('"image_prompt_en"');
+      });
+
+      it('B. formatAnalysisToPlainText xuất đầy đủ tiêu đề EN và concept/prompt EN khi có dữ liệu', () => {
+        const bilingualAnalysis: AiContentAnalysis = {
+          ...mockAnalysis,
+          english_titles: [
+            'Stop Coding Like 2020: 5 Habits That Doubled My Output',
+            '5 Survival Skills Every Developer Needs Before AI Takes Over',
+            'The Simple Coding Shift That Tripled My Speed',
+            'The Practical Coding Roadmap Nobody Talks About',
+            'Why 90% Of Coders Stay Stuck (And How To Break Out)',
+          ],
+          english_thumbnail_concepts: [
+            {
+              title_en: 'Red Error vs Clean Green Flow',
+              overlay_text_en: 'STOP DOING THIS',
+              image_prompt_en: 'Split screen dramatic lighting 16:9 developer desk left side red error screens right side calm emerald workspace, ultra high contrast, no text, no words',
+            },
+            {
+              title_en: 'Skyrocketing Skill Graph',
+              overlay_text_en: '2X FASTER',
+              image_prompt_en: 'Cinematic 16:9 close-up software engineer pointing at glowing rising chart, crisp rim lighting, shallow depth of field, no text',
+            },
+            {
+              title_en: 'Shocked Breakthrough Reaction',
+              overlay_text_en: 'HIDDEN TRICK',
+              image_prompt_en: 'Expressive shocked programmer looking at dark monitor glow, high contrast editorial photography 16:9, no text',
+            },
+          ],
+        };
+
+        const text = aiContentService.formatAnalysisToPlainText(
+          bilingualAnalysis,
+          'Học Lập Trình Hiệu Quả',
+          'Kênh Lập Trình Hay'
+        );
+
+        expect(text).toContain('3B. TIÊU ĐỀ TIẾNG ANH (ENGLISH TITLES):');
+        expect(text).toContain('Stop Coding Like 2020: 5 Habits That Doubled My Output');
+        expect(text).toContain('4B. CONCEPT THUMBNAIL & PROMPT TẠO ẢNH (TIẾNG ANH):');
+        expect(text).toContain('Red Error vs Clean Green Flow');
+        expect(text).toContain('Chữ overlay (EN): "STOP DOING THIS"');
+        expect(text).toContain('Prompt tạo ảnh (EN): Split screen dramatic lighting 16:9');
+      });
+
+      it('C. VideoDetailDrawer hiển thị an toàn cả bản phân tích cũ (không có field EN) và bản song ngữ mới', async () => {
+        const { default: VideoDetailDrawer } = await import('../src/components/videos/VideoDetailDrawer.vue');
+        const { mount, flushPromises } = await import('@vue/test-utils');
+        const { videoService } = await import('../src/services/video-service');
+        const { productionService } = await import('../src/services/production-service');
+
+        const fetchDetailSpy = vi.spyOn(videoService, 'fetchVideoDetail').mockResolvedValue({
+          id: 'vid-bi-1',
+          youtubeVideoId: 'yt123',
+          title: 'Video Demo',
+          url: 'https://youtube.com/watch?v=yt123',
+          thumbnailUrl: null,
+          publishedAt: '2026-09-18T10:00:00Z',
+          latestViewCount: 10000,
+          latestMeasuredVph: 2500,
+          channel: { id: 'ch-1', name: 'Kênh Demo', alertVphThreshold: 1000, status: 'active' } as any,
+          snapshots: [],
+        } as any);
+        const checkProdSpy = vi.spyOn(productionService, 'checkVideoInProduction').mockResolvedValue(null);
+
+        try {
+          const wrapper = mount(VideoDetailDrawer, {
+            props: {
+              videoId: 'vid-bi-1',
+              initialTab: 'ai',
+            },
+            global: {
+              stubs: {
+                Teleport: true,
+              },
+            },
+          });
+          await flushPromises();
+
+          // Legacy result without English fields
+          (wrapper.vm as any).aiCache = { 'vid-bi-1': mockAnalysis };
+          await flushPromises();
+          expect(wrapper.text()).toContain('Tiêu đề Tiếng Việt (5)');
+          expect(wrapper.text()).not.toContain('Tiêu đề Tiếng Anh');
+
+          // New bilingual result
+          (wrapper.vm as any).aiCache = {
+            'vid-bi-1': {
+              ...mockAnalysis,
+              english_titles: ['English CTR Title 1', 'English CTR Title 2', 'English CTR Title 3', 'English CTR Title 4', 'English CTR Title 5'],
+              english_thumbnail_concepts: [
+                {
+                  title_en: 'Dramatic Split Setup',
+                  overlay_text_en: 'WATCH THIS',
+                  image_prompt_en: 'High contrast 16:9 YouTube thumbnail visual, no text',
+                },
+              ],
+            },
+          };
+          await flushPromises();
+
+          expect(wrapper.text()).toContain('Tiêu đề Tiếng Anh (5)');
+          expect(wrapper.text()).toContain('English CTR Title 1');
+          expect(wrapper.text()).toContain('WATCH THIS');
+          expect(wrapper.text()).toContain('Copy Prompt');
+        } finally {
+          fetchDetailSpy.mockRestore();
+          checkProdSpy.mockRestore();
         }
       });
     });

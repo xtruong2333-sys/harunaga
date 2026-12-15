@@ -237,7 +237,16 @@ export const aiContentService = {
       throw new Error(errMsg);
     }
 
-    return data.data as AiContentAnalysis;
+    const raw = data.data as AiContentAnalysis;
+    return {
+      ...raw,
+      why_it_may_attract_attention: Array.isArray(raw.why_it_may_attract_attention) ? raw.why_it_may_attract_attention : [],
+      title_ideas: Array.isArray(raw.title_ideas) ? raw.title_ideas : [],
+      thumbnail_concepts: Array.isArray(raw.thumbnail_concepts) ? raw.thumbnail_concepts : [],
+      english_titles: Array.isArray(raw.english_titles) ? raw.english_titles : [],
+      english_thumbnail_concepts: Array.isArray(raw.english_thumbnail_concepts) ? raw.english_thumbnail_concepts : [],
+      hook_ideas: Array.isArray(raw.hook_ideas) ? raw.hook_ideas : [],
+    };
   },
 
   /**
@@ -262,27 +271,45 @@ export const aiContentService = {
     lines.push('');
 
     lines.push('2. YẾU TỐ THU HÚT NGƯỜI XEM:');
-    analysis.why_it_may_attract_attention.forEach((reason, idx) => {
+    (analysis.why_it_may_attract_attention ?? []).forEach((reason, idx) => {
       lines.push(`- [${idx + 1}] ${reason}`);
     });
     lines.push('');
 
     lines.push('3. 5 ĐỀ XUẤT TIÊU ĐỀ MỚI:');
-    analysis.title_ideas.forEach((title, idx) => {
+    (analysis.title_ideas ?? []).forEach((title, idx) => {
       lines.push(`${idx + 1}. ${title}`);
     });
+    const enTitles = analysis.english_titles ?? [];
+    if (enTitles.length > 0) {
+      lines.push('');
+      lines.push('3B. TIÊU ĐỀ TIẾNG ANH (ENGLISH TITLES):');
+      enTitles.forEach((title, idx) => {
+        lines.push(`${idx + 1}. ${title}`);
+      });
+    }
     lines.push('');
 
     lines.push('4. 3 CONCEPT THUMBNAIL GỢI Ý:');
-    analysis.thumbnail_concepts.forEach((concept, idx) => {
+    (analysis.thumbnail_concepts ?? []).forEach((concept, idx) => {
       lines.push(`• Concept ${idx + 1}: ${concept.concept}`);
       lines.push(`  + Trọng tâm hình ảnh: ${concept.visual_focus}`);
       lines.push(`  + Chữ trên ảnh (Overlay): "${concept.text_overlay}"`);
     });
+    const enThumbs = analysis.english_thumbnail_concepts ?? [];
+    if (enThumbs.length > 0) {
+      lines.push('');
+      lines.push('4B. CONCEPT THUMBNAIL & PROMPT TẠO ẢNH (TIẾNG ANH):');
+      enThumbs.forEach((concept, idx) => {
+        lines.push(`• Concept EN ${idx + 1}: ${concept.title_en}`);
+        lines.push(`  + Chữ overlay (EN): "${concept.overlay_text_en}"`);
+        lines.push(`  + Prompt tạo ảnh (EN): ${concept.image_prompt_en}`);
+      });
+    }
     lines.push('');
 
     lines.push('5. 3 HOOK MỞ ĐẦU (0-5 GIÂY ĐẦU):');
-    analysis.hook_ideas.forEach((hook, idx) => {
+    (analysis.hook_ideas ?? []).forEach((hook, idx) => {
       lines.push(`• Hook ${idx + 1}: "${hook}"`);
     });
     lines.push('');

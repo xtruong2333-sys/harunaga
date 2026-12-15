@@ -7,12 +7,20 @@ export interface ThumbnailConcept {
   text_overlay: string;
 }
 
+export interface EnglishThumbnailConcept {
+  title_en: string;
+  overlay_text_en: string;
+  image_prompt_en: string;
+}
+
 export interface AiContentAnalysis {
   summary: string;
   content_angle: string;
   why_it_may_attract_attention: string[];
   title_ideas: string[];
   thumbnail_concepts: ThumbnailConcept[];
+  english_titles?: string[];
+  english_thumbnail_concepts?: EnglishThumbnailConcept[];
   hook_ideas: string[];
   originality_note: string;
 }
