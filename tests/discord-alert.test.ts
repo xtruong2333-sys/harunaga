@@ -257,57 +257,67 @@ describe('Bắt Bài Đối Thủ — Kiểm thử Cảnh báo Discord & VPH Đ�
     expect(formatDurationVi(null)).toBe('0 giây');
   });
 
-  // P. buildDiscordEmbed: chứa đầy đủ 8 trường
-  it('P. buildDiscordEmbed: Chứa đầy đủ 8 trường thông tin theo quy định', () => {
-    const publishedAtStr = '2026-09-17T08:00:00Z';
-    expect(formatDateTimeVi(publishedAtStr)).toBeDefined();
+  // P. buildDiscordEmbed: Rich Embed + Deep-link AI + Màu động theo độ nóng
+  it('P. buildDiscordEmbed: Rich Embed hiển thị màu động, thanh điều hướng nhanh, 3 cột inline và ảnh 16:9', () => {
+    const youngPublishedAt = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString();
+    expect(formatDateTimeVi(youngPublishedAt)).toBeDefined();
 
-    const input: DiscordAlertPayloadInput = {
+    // 1. Kèo trẻ <= 14 ngày -> 0xF43F5E
+    const youngPayload = buildDiscordEmbed({
+      videoId: 'vid-uuid-123',
       channelName: 'Kênh Đối Thủ Mẫu',
       videoTitle: 'Chiến Lược Tăng Trưởng YouTube 2026',
       videoUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
-      publishedAt: publishedAtStr,
+      publishedAt: youngPublishedAt,
       measuredVph: 6420,
       currentViews: 78400,
-      viewDelta: 6400,
-      elapsedSeconds: 3540,
       thresholdVph: 5000,
-    };
+    });
 
-    const payload = buildDiscordEmbed(input);
-    expect(payload.embeds).toBeDefined();
-    expect(payload.embeds.length).toBe(1);
+    const youngEmbed = youngPayload.embeds[0];
+    expect(youngEmbed.color).toBe(0xF43F5E);
+    expect(youngEmbed.author?.name).toContain('🔥 KÈO TRẺ BÙNG NỔ');
+    expect(youngEmbed.author?.name).toContain('Kênh Đối Thủ Mẫu');
+    expect(youngEmbed.title).toBe('Chiến Lược Tăng Trưởng YouTube 2026');
+    expect(youngEmbed.url).toBe('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(youngEmbed.description).toContain('https://batbaidoithu.click/san-video?video=vid-uuid-123&ai=1');
+    expect(youngEmbed.description).toContain('https://batbaidoithu.click/san-video?video=vid-uuid-123');
+    expect(youngEmbed.image?.url).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    expect(youngEmbed.footer?.text).toBe('Bắt Bài Đối Thủ • Solo Radar');
 
-    const embed = payload.embeds[0];
-    expect(embed.title).toBe('🚨 Video đang tăng nhanh');
-    expect(embed.url).toBe(input.videoUrl);
-    expect(embed.color).toBe(0xff3366);
-    expect(embed.thumbnail?.url).toBe(input.thumbnailUrl);
-    expect(embed.footer?.text).toContain('Bắt Bài Đối Thủ');
+    expect(youngEmbed.fields.length).toBe(3);
+    expect(youngEmbed.fields[0]).toEqual({ name: '🚀 Tốc độ (VPH)', value: '**6.420** / giờ', inline: true });
+    expect(youngEmbed.fields[1]).toEqual({ name: '🎯 Vượt ngưỡng', value: '**+128%** (Ngưỡng 5.000)', inline: true });
+    expect(youngEmbed.fields[2]).toEqual({ name: '👁️ Lượt xem', value: '**78.400**', inline: true });
 
-    const fields = embed.fields;
-    expect(fields.length).toBe(8);
+    // 2. Video cũ >= 200% ngưỡng -> 0xF59E0B
+    const oldFastPayload = buildDiscordEmbed({
+      videoId: 'vid-uuid-456',
+      channelName: 'Kênh B',
+      videoTitle: 'Tăng tốc >= 200%',
+      videoUrl: 'https://www.youtube.com/watch?v=abc',
+      publishedAt: '2025-01-01T00:00:00Z',
+      measuredVph: 10500,
+      currentViews: 200000,
+      thresholdVph: 5000,
+    });
+    expect(oldFastPayload.embeds[0].color).toBe(0xF59E0B);
+    expect(oldFastPayload.embeds[0].author?.name).toContain('⚡ TĂNG TỐC MẠNH');
 
-    const fieldNames = fields.map((f: any) => f.name);
-    expect(fieldNames).toContain('Kênh');
-    expect(fieldNames).toContain('VPH đo được');
-    expect(fieldNames).toContain('Ngưỡng cảnh báo');
-    expect(fieldNames).toContain('Video');
-    expect(fieldNames).toContain('Lượt xem hiện tại');
-    expect(fieldNames).toContain('Tăng từ lần trước');
-    expect(fieldNames).toContain('Khoảng thời gian đo');
-    expect(fieldNames).toContain('Xuất bản');
-
-    // Kiểm tra định dạng số tiếng Việt trong field
-    const vphField = fields.find((f: any) => f.name === 'VPH đo được');
-    expect(vphField.value).toContain('**6.420**');
-
-    const viewsField = fields.find((f: any) => f.name === 'Lượt xem hiện tại');
-    expect(viewsField.value).toBe('78.400');
-
-    const deltaField = fields.find((f: any) => f.name === 'Tăng từ lần trước');
-    expect(deltaField.value).toBe('+6.400');
+    // 3. Video cũ vượt ngưỡng thường (< 200%) -> 0x10B981
+    const oldNormalPayload = buildDiscordEmbed({
+      videoId: 'vid-uuid-789',
+      channelName: 'Kênh C',
+      videoTitle: 'Vượt ngưỡng thường',
+      videoUrl: 'https://www.youtube.com/watch?v=xyz',
+      publishedAt: '2025-01-01T00:00:00Z',
+      measuredVph: 6000,
+      currentViews: 90000,
+      thresholdVph: 5000,
+    });
+    expect(oldNormalPayload.embeds[0].color).toBe(0x10B981);
+    expect(oldNormalPayload.embeds[0].author?.name).toContain('📈 VƯỢT NGƯỠNG KÊNH');
   });
 
   // Q. buildDiscordEmbed: KHÔNG chứa @everyone, @here

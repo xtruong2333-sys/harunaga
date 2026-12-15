@@ -478,6 +478,7 @@
     <VideoDetailDrawer
       :video-id="drawerVideoId"
       :initial-tab="drawerTab"
+      :auto-analyze-when-missing="drawerAutoAnalyze"
       :preview-video="drawerPreviewVideo"
       :in-production-ids="inProductionIds"
       @close="closeDrawer"
@@ -592,6 +593,7 @@ const accessKeyError = ref<string | null>(null);
 // Drawer state
 const drawerVideoId = ref<string | null>(null);
 const drawerTab = ref<'vph' | 'ai'>('vph');
+const drawerAutoAnalyze = ref(false);
 
 function loadSavedViewMode(): ViewModeKey {
   if (typeof window === 'undefined') return 'grid';
@@ -873,15 +875,18 @@ async function loadAllVideos() {
 }
 
 function openDrawer(video: EnrichedVideo, tab: 'vph' | 'ai') {
+  drawerAutoAnalyze.value = false;
   drawerVideoId.value = video.id;
   drawerTab.value = tab;
 }
 
 function closeDrawer() {
+  drawerAutoAnalyze.value = false;
   drawerVideoId.value = null;
-  if (route.query.video) {
+  if (route.query.video || route.query.ai || route.query.drawer) {
     const nextQuery = { ...route.query };
     delete nextQuery.video;
+    delete nextQuery.ai;
     delete nextQuery.drawer;
     router.replace({ query: nextQuery });
   }
@@ -948,20 +953,43 @@ function onAccessKeyConfirmed(key: string) {
   }
 }
 
-function applyRouteState() {
+async function ensureVideoAvailableForDrawer(videoId: string) {
+  if (allVideos.value.some((v) => v.id === videoId)) return;
+  try {
+    const single = await videoService.fetchSingleVideoListItem(videoId);
+    if (single && !allVideos.value.some((v) => v.id === single.id)) {
+      const enriched = enrichVideos([single])[0];
+      allVideos.value = [enriched, ...allVideos.value];
+    }
+  } catch {
+    // Non-fatal: VideoDetailDrawer cũng tự tải chi tiết theo ID
+  }
+}
+
+async function applyRouteState() {
   const tabParam = route.query.tab as string | undefined;
   if (tabParam === 'potential' || tabParam === 'velocity' || tabParam === 'newest') {
     setSubTab(tabParam);
   }
   const videoParam = route.query.video as string | undefined;
   if (videoParam) {
+    const wantAi = route.query.ai === '1' || route.query.drawer === 'ai';
+    drawerAutoAnalyze.value = route.query.ai === '1';
+    drawerTab.value = wantAi ? 'ai' : 'vph';
     drawerVideoId.value = videoParam;
-    drawerTab.value = route.query.drawer === 'ai' ? 'ai' : 'vph';
+
+    const nextQuery = { ...route.query };
+    delete nextQuery.video;
+    delete nextQuery.ai;
+    delete nextQuery.drawer;
+    router.replace({ query: nextQuery });
+
+    await ensureVideoAvailableForDrawer(videoParam);
   }
 }
 
 watch(
-  () => [route.query.tab, route.query.video, route.query.drawer],
+  () => [route.query.tab, route.query.video, route.query.ai, route.query.drawer],
   () => applyRouteState(),
   { immediate: true }
 );

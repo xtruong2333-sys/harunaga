@@ -164,6 +164,24 @@ export const videoService = {
   },
 
   /**
+   * Tải nhanh 1 bản ghi video đơn lẻ theo ID (dùng cho deep-link từ Discord khi video không nằm trong batch đầu)
+   */
+  async fetchSingleVideoListItem(videoId: string): Promise<VideoListItem | null> {
+    if (!videoId || !isSupabaseConfigured()) return null;
+    const supabase = getSupabase();
+    if (!supabase) return null;
+
+    const { data, error } = await supabase
+      .from('videos')
+      .select('*, channels(id, name, handle, avatar_url, alert_vph_threshold), video_alerts(id, status, measured_vph, sent_at, created_at)')
+      .eq('id', videoId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return mapRawVideoRow(data);
+  },
+
+  /**
    * Tải danh sách video thật kèm kênh, snapshot mới nhất và trạng thái cảnh báo
    */
   async fetchTrendingVideos(): Promise<{ videos: VideoListItem[]; stats: VideoStatsSummary }> {

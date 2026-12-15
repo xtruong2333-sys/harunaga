@@ -87,11 +87,26 @@ function formatDateTimeVi(dateStr: string): string {
   }
 }
 
+function formatRelativeAgeVi(dateStr: string, nowMs = Date.now()): string {
+  const pubMs = new Date(dateStr).getTime();
+  if (isNaN(pubMs)) return "Mới đăng";
+  const diffMs = Math.max(0, nowMs - pubMs);
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `Đăng ${Math.max(1, mins)} phút trước`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `Đăng ${hours} giờ trước`;
+  const days = Math.floor(hours / 24);
+  return `Đăng ${days} ngày trước`;
+}
+
 /**
- * Tạo Discord Embed Object chuẩn theo quy định Giai đoạn 2C (Không @everyone, không @here)
+ * Tạo Discord Rich Embed Object chuẩn (Không @everyone, không @here)
  */
 function buildDiscordEmbed(input: {
+  videoId?: string;
+  youtubeVideoId?: string | null;
   channelName: string;
+  channelAvatarUrl?: string | null;
   videoTitle: string;
   videoUrl: string;
   thumbnailUrl?: string | null;
@@ -102,32 +117,60 @@ function buildDiscordEmbed(input: {
   elapsedSeconds?: number | null;
   thresholdVph: number;
 }) {
-  const deltaStr = input.viewDelta !== null && input.viewDelta !== undefined
-    ? `+${formatViNumber(input.viewDelta)}`
-    : "Không rõ";
+  const nowMs = Date.now();
+  const pubMs = new Date(input.publishedAt).getTime();
+  const isYoungVideo = !isNaN(pubMs) && nowMs - pubMs <= 14 * 24 * 3600 * 1000;
+  const percent = input.thresholdVph > 0
+    ? Math.round((input.measuredVph / input.thresholdVph) * 100)
+    : 0;
+
+  let color = 0x10B981;
+  let signalBadge = "📈 VƯỢT NGƯỠNG KÊNH";
+  if (isYoungVideo) {
+    color = 0xF43F5E;
+    signalBadge = "🔥 KÈO TRẺ BÙNG NỔ";
+  } else if (percent >= 200) {
+    color = 0xF59E0B;
+    signalBadge = "⚡ TĂNG TỐC MẠNH";
+  }
+
+  const relativeAge = formatRelativeAgeVi(input.publishedAt, nowMs);
+  const baseAppUrl = "https://batbaidoithu.click/san-video";
+  const aiDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}&ai=1` : baseAppUrl;
+  const chartDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}` : baseAppUrl;
+
+  const description = `🤖 **[Phân Tích AI & Lấy Prompt](${aiDeepLink})**  •  📊 **[Biểu Đồ VPH](${chartDeepLink})**  •  ▶️ **[Mở YouTube](${input.videoUrl})**`;
+
+  const resolvedThumb =
+    input.thumbnailUrl ||
+    (input.youtubeVideoId ? `https://i.ytimg.com/vi/${input.youtubeVideoId}/hqdefault.jpg` : null);
+
+  const author: Record<string, string> = {
+    name: `${signalBadge}  •  ${input.channelName} • ${relativeAge}`,
+  };
+  if (input.channelAvatarUrl && input.channelAvatarUrl.startsWith("http")) {
+    author.icon_url = input.channelAvatarUrl;
+  }
 
   const embed: Record<string, unknown> = {
-    title: "🚨 Video đang tăng nhanh",
+    author,
+    title: input.videoTitle.slice(0, 250),
     url: input.videoUrl,
-    color: 0xff3366,
+    description,
+    color,
     fields: [
-      { name: "Kênh", value: input.channelName, inline: true },
-      { name: "VPH đo được", value: `**${formatViNumber(input.measuredVph)}** lượt xem/giờ`, inline: true },
-      { name: "Ngưỡng cảnh báo", value: `${formatViNumber(input.thresholdVph)} VPH`, inline: true },
-      { name: "Video", value: `[${input.videoTitle}](${input.videoUrl})` },
-      { name: "Lượt xem hiện tại", value: formatViNumber(input.currentViews), inline: true },
-      { name: "Tăng từ lần trước", value: deltaStr, inline: true },
-      { name: "Khoảng thời gian đo", value: formatDurationVi(input.elapsedSeconds), inline: true },
-      { name: "Xuất bản", value: formatDateTimeVi(input.publishedAt), inline: true },
+      { name: "🚀 Tốc độ (VPH)", value: `**${formatViNumber(input.measuredVph)}** / giờ`, inline: true },
+      { name: "🎯 Vượt ngưỡng", value: `**+${formatViNumber(percent)}%** (Ngưỡng ${formatViNumber(input.thresholdVph)})`, inline: true },
+      { name: "👁️ Lượt xem", value: `**${formatViNumber(input.currentViews)}**`, inline: true },
     ],
     footer: {
-      text: "Bắt Bài Đối Thủ • Dữ liệu đo thực tế",
+      text: "Bắt Bài Đối Thủ • Solo Radar",
     },
-    timestamp: new Date().toISOString(),
+    timestamp: new Date(nowMs).toISOString(),
   };
 
-  if (input.thumbnailUrl) {
-    embed.thumbnail = { url: input.thumbnailUrl };
+  if (resolvedThumb) {
+    embed.image = { url: resolvedThumb };
   }
 
   return {
@@ -658,12 +701,14 @@ serve(async (req: Request) => {
             status,
             videos:video_id (
               id,
+              youtube_video_id,
               title,
               url,
               thumbnail_url,
               published_at,
               channels:channel_id (
-                name
+                name,
+                avatar_url
               )
             )
           `)
@@ -701,13 +746,18 @@ serve(async (req: Request) => {
             try {
               const videoData: any = alert.videos;
               const channelName = videoData?.channels?.name || "Kênh đối thủ";
+              const channelAvatarUrl = videoData?.channels?.avatar_url || null;
+              const youtubeVideoId = videoData?.youtube_video_id || null;
               const videoTitle = videoData?.title || "Video không rõ tiêu đề";
-              const videoUrl = videoData?.url || `https://www.youtube.com/watch?v=${alert.video_id}`;
+              const videoUrl = videoData?.url || (youtubeVideoId ? `https://www.youtube.com/watch?v=${youtubeVideoId}` : "https://batbaidoithu.click/san-video");
               const thumbnailUrl = videoData?.thumbnail_url || null;
               const publishedAt = videoData?.published_at || new Date().toISOString();
 
               const embedPayload = buildDiscordEmbed({
+                videoId: alert.video_id,
+                youtubeVideoId,
                 channelName,
+                channelAvatarUrl,
                 videoTitle,
                 videoUrl,
                 thumbnailUrl,

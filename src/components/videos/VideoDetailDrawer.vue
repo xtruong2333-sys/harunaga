@@ -810,7 +810,7 @@ import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
 import { useToast } from '@/composables/useToast';
 import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
 import { videoService } from '@/services/video-service';
-import { aiContentService, deriveThumbnailUrl } from '@/services/ai-content-service';
+import { aiContentService, deriveThumbnailUrl, getStoredAccessKey } from '@/services/ai-content-service';
 import { productionService, AccessKeyRequiredError } from '@/services/production-service';
 import type { VideoDetail, VideoListItem } from '@/types/video';
 import type { AiContentAnalysis } from '@/types/ai-content';
@@ -820,6 +820,7 @@ type ChartRange = '24h' | '7d' | 'all';
 const props = defineProps<{
   videoId: string | null;
   initialTab?: 'vph' | 'ai';
+  autoAnalyzeWhenMissing?: boolean;
   previewVideo?: VideoListItem | null;
   inProductionIds?: Set<string>;
 }>();
@@ -1164,6 +1165,18 @@ async function loadSavedAiAnalysis(id: string) {
         [id]: { updatedAt: dbRecord.updated_at, modelName: dbRecord.model_name },
       };
       emit('ai-analyzed', id);
+      return;
+    }
+
+    if (
+      !aiCache.value[id] &&
+      props.videoId === id &&
+      props.autoAnalyzeWhenMissing &&
+      activeTab.value === 'ai' &&
+      getStoredAccessKey()
+    ) {
+      aiCheckingSaved.value = false;
+      await runAiAnalysis();
     }
   } catch {
     // Non-fatal: fallback gracefully to ready state or local cache
