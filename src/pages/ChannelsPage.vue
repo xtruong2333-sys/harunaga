@@ -146,7 +146,7 @@
               :class="{ 'is-active': currentFilter === 'rising' }"
               @click="currentFilter = 'rising'"
             >
-              Đang tăng
+              Đang tăng ({{ risingChannelsCount }})
             </button>
             <button
               type="button"
@@ -294,7 +294,7 @@
             <div class="ch-card__stats tabular-nums">
               <div class="ch-stat-cell">
                 <div class="ch-stat-label">Max VPH</div>
-                <div class="ch-stat-val" :class="ch.maxVph ? 'ch-text-rose' : ''">
+                <div class="ch-stat-val" :class="isChannelOverThreshold(ch) ? 'ch-text-rose' : ''">
                   {{ ch.maxVph !== null && ch.maxVph !== undefined ? formatExact(ch.maxVph) : '—' }}
                 </div>
               </div>
@@ -374,7 +374,7 @@
                   </td>
                   <td class="text-right">{{ ch.totalVideos ?? 0 }}</td>
                   <td class="text-right ch-text-emerald">{{ ch.risingVideoCount ?? 0 }}</td>
-                  <td class="text-right ch-text-rose ch-bold">
+                  <td class="text-right" :class="isChannelOverThreshold(ch) ? 'ch-text-rose ch-bold' : ''">
                     {{ ch.maxVph !== null && ch.maxVph !== undefined ? formatExact(ch.maxVph) : '—' }}
                   </td>
                   <td class="text-right">
@@ -597,6 +597,20 @@ const enrichedChannels = computed<Channel[]>(() =>
       : ch;
   })
 );
+
+const risingChannelsCount = computed(() =>
+  enrichedChannels.value.filter((c) => (c.risingVideoCount || 0) > 0).length
+);
+
+function isChannelOverThreshold(ch: Channel): boolean {
+  return (
+    ch.maxVph !== null &&
+    ch.maxVph !== undefined &&
+    ch.alertVphThreshold !== null &&
+    ch.alertVphThreshold !== undefined &&
+    ch.maxVph >= ch.alertVphThreshold
+  );
+}
 
 const totalRisingVideos = computed(() =>
   enrichedChannels.value.reduce((acc, ch) => acc + (ch.risingVideoCount || 0), 0)

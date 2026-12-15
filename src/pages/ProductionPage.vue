@@ -1022,6 +1022,24 @@ onMounted(() => {
   overflow-x: auto;
   padding-bottom: 12px;
   scrollbar-width: thin;
+  scrollbar-color: var(--em-scrollbar-thumb) transparent;
+}
+
+.pr-kanban-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.pr-kanban-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pr-kanban-scroll::-webkit-scrollbar-thumb {
+  background: var(--em-scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+.pr-kanban-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--em-scrollbar-hover);
 }
 
 .pr-kanban-track {
