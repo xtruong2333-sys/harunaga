@@ -318,6 +318,23 @@ describe('Bắt Bài Đối Thủ — Kiểm thử Cảnh báo Discord & VPH Đ�
     });
     expect(oldNormalPayload.embeds[0].color).toBe(0x10B981);
     expect(oldNormalPayload.embeds[0].author?.name).toContain('📈 VƯỢT NGƯỠNG KÊNH');
+    expect(oldNormalPayload.embeds[0].description).toContain('🤖 **[Phân Tích AI & Lấy Prompt]');
+
+    // 4. Siêu kèo trẻ đã chạy sẵn AI -> đổi nhãn "Xem Phân Tích AI (Đã Sẵn Sàng)"
+    const aiReadyPayload = buildDiscordEmbed({
+      videoId: 'vid-super-young',
+      channelName: 'Kênh Siêu Kèo',
+      videoTitle: 'Siêu Kèo Trẻ 200%',
+      videoUrl: 'https://www.youtube.com/watch?v=super123',
+      publishedAt: youngPublishedAt,
+      measuredVph: 12000,
+      currentViews: 95000,
+      thresholdVph: 5000,
+      aiReady: true,
+    });
+    expect(aiReadyPayload.embeds[0].description).toContain(
+      '🤖 **[Xem Phân Tích AI (Đã Sẵn Sàng)](https://batbaidoithu.click/san-video?video=vid-super-young&ai=1)**'
+    );
   });
 
   // Q. buildDiscordEmbed: KHÔNG chứa @everyone, @here

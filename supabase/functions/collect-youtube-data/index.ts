@@ -8,8 +8,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 interface CollectRequest {
   accessKey: string;
   triggerSource?: 'manual' | 'schedule';
-  action?: 'collect' | 'test_discord';
+  action?: 'collect' | 'test_discord' | 'sync_published';
   videoId?: string;
+  itemId?: string;
 }
 
 const corsHeaders = {
@@ -118,6 +119,7 @@ function buildDiscordEmbed(input: {
   viewDelta?: number | null;
   elapsedSeconds?: number | null;
   thresholdVph: number;
+  aiReady?: boolean;
 }) {
   const nowMs = Date.now();
   const pubMs = new Date(input.publishedAt).getTime();
@@ -140,8 +142,9 @@ function buildDiscordEmbed(input: {
   const baseAppUrl = "https://batbaidoithu.click/san-video";
   const aiDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}&ai=1` : baseAppUrl;
   const chartDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}` : baseAppUrl;
+  const aiLabel = input.aiReady ? "Xem Phân Tích AI (Đã Sẵn Sàng)" : "Phân Tích AI & Lấy Prompt";
 
-  const description = `🤖 **[Phân Tích AI & Lấy Prompt](${aiDeepLink})**  •  📊 **[Biểu Đồ VPH](${chartDeepLink})**  •  ▶️ **[Mở YouTube](${input.videoUrl})**`;
+  const description = `🤖 **[${aiLabel}](${aiDeepLink})**  •  📊 **[Biểu Đồ VPH](${chartDeepLink})**  •  ▶️ **[Mở YouTube](${input.videoUrl})**`;
 
   const resolvedThumb =
     input.thumbnailUrl ||
@@ -206,6 +209,103 @@ async function postDiscordWebhook(
   const errText = await discordRes.text().catch(() => "");
   const safeError = `Discord HTTP ${discordRes.status}: ${errText.slice(0, 300)}`.replace(discordWebhookUrl, "REDACTED");
   return { ok: false, error: safeError };
+}
+
+/**
+ * Đồng bộ chỉ số lượt xem, tiêu đề & VPH trung bình từ lúc xuất bản cho các video đã đăng trong production_items
+ */
+async function syncPublishedProductionMetrics(
+  supabase: any,
+  youtubeApiKey: string,
+  targetItemId?: string
+): Promise<{ syncedCount: number; items: any[] }> {
+  let query = supabase
+    .from("production_items")
+    .select("id, published_youtube_id, published_at, created_at")
+    .not("published_youtube_id", "is", null);
+
+  if (targetItemId && targetItemId.trim()) {
+    query = query.eq("id", targetItemId.trim());
+  } else {
+    query = query.neq("status", "archived");
+  }
+
+  const { data: rows, error: rowsErr } = await query;
+  if (rowsErr || !rows || rows.length === 0) {
+    return { syncedCount: 0, items: [] };
+  }
+
+  const uniqueYtIds = Array.from(
+    new Set(
+      rows
+        .map((r: any) => (typeof r.published_youtube_id === "string" ? r.published_youtube_id.trim() : ""))
+        .filter(Boolean)
+    )
+  );
+  if (uniqueYtIds.length === 0) {
+    return { syncedCount: 0, items: [] };
+  }
+
+  const ytMetaMap = new Map<string, { title: string | null; views: number; publishedAt: string | null }>();
+  for (let i = 0; i < uniqueYtIds.length; i += 50) {
+    const batch = uniqueYtIds.slice(i, i + 50);
+    const res = await fetch(
+      `https://www.googleapis.com/youtube/v3/videos?part=snippet,statistics&id=${encodeURIComponent(batch.join(","))}&key=${youtubeApiKey}`
+    );
+    if (!res.ok) {
+      const errJson = await res.json().catch(() => ({}));
+      throw new Error(
+        `YouTube API HTTP ${res.status}: ${(errJson.error?.message || res.statusText).replace(youtubeApiKey, "REDACTED")}`
+      );
+    }
+    const data = await res.json();
+    for (const item of data.items || []) {
+      ytMetaMap.set(item.id, {
+        title: item.snippet?.title || null,
+        views: Number(item.statistics?.viewCount) || 0,
+        publishedAt: item.snippet?.publishedAt || null,
+      });
+    }
+  }
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const updatedItems: any[] = [];
+
+  for (const row of rows) {
+    const ytId = typeof row.published_youtube_id === "string" ? row.published_youtube_id.trim() : "";
+    const meta = ytMetaMap.get(ytId);
+    if (!meta) continue;
+
+    const anchorIso = meta.publishedAt || row.published_at || row.created_at || nowIso;
+    const anchorMs = new Date(anchorIso).getTime();
+    const elapsedHours = isNaN(anchorMs) ? 1 : Math.max(1 / 60, (nowMs - anchorMs) / 3600000);
+    const avgVph = Math.round((meta.views / elapsedHours) * 100) / 100;
+
+    const updatePayload: Record<string, unknown> = {
+      published_title: meta.title,
+      published_views: meta.views,
+      published_vph: avgVph,
+      published_synced_at: nowIso,
+      updated_at: nowIso,
+    };
+    if (!row.published_at && meta.publishedAt) {
+      updatePayload.published_at = meta.publishedAt;
+    }
+
+    const { data: updatedRow, error: updErr } = await supabase
+      .from("production_items")
+      .update(updatePayload)
+      .eq("id", row.id)
+      .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, latest_view_count, latest_measured_vph, channels(name, handle, avatar_url))")
+      .single();
+
+    if (!updErr && updatedRow) {
+      updatedItems.push(updatedRow);
+    }
+  }
+
+  return { syncedCount: updatedItems.length, items: updatedItems };
 }
 
 serve(async (req: Request) => {
@@ -364,6 +464,19 @@ serve(async (req: Request) => {
           error: "Hệ thống máy chủ chưa cấu hình YOUTUBE_API_KEY. Vui lòng cài đặt secret trên Supabase.",
         }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Chế độ đồng bộ thủ công chỉ số video đã đăng trong Tiến Độ Sản Xuất
+    if (body.action === "sync_published") {
+      const syncResult = await syncPublishedProductionMetrics(supabase, youtubeApiKey, body.itemId);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          syncedCount: syncResult.syncedCount,
+          items: syncResult.items,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -837,6 +950,73 @@ serve(async (req: Request) => {
           .order("created_at", { ascending: true });
 
         if (!alertsQueryErr && alertsToProcess && alertsToProcess.length > 0) {
+          // 11a. Tự động chạy ngầm Trợ Lý AI cho tối đa 3 "Siêu kèo trẻ" (<= 14 ngày & >= 200% ngưỡng kênh) chưa có trong video_ai_analyses
+          const aiReadyVideoIds = new Set<string>();
+          try {
+            const alertVideoIds = Array.from(new Set(alertsToProcess.map((a: any) => a.video_id).filter(Boolean)));
+            if (alertVideoIds.length > 0) {
+              const { data: existingAiRows } = await supabase
+                .from("video_ai_analyses")
+                .select("video_id")
+                .in("video_id", alertVideoIds);
+
+              for (const r of existingAiRows || []) {
+                if (r.video_id) aiReadyVideoIds.add(r.video_id);
+              }
+            }
+
+            const nowMs = Date.now();
+            const fourteenDaysMs = 14 * 24 * 3600 * 1000;
+            const superYoungCandidates = alertsToProcess
+              .filter((alert: any) => {
+                if (!alert.video_id || aiReadyVideoIds.has(alert.video_id)) return false;
+                const pubIso = alert.videos?.published_at;
+                const pubMs = pubIso ? new Date(pubIso).getTime() : NaN;
+                const isYoung = !isNaN(pubMs) && nowMs - pubMs <= fourteenDaysMs;
+                const thr = Number(alert.threshold_vph) || 0;
+                const vph = Number(alert.measured_vph) || 0;
+                const isSuperVelocity = thr > 0 && vph >= thr * 2;
+                return isYoung && isSuperVelocity;
+              })
+              .slice(0, 3);
+
+            for (const candidate of superYoungCandidates) {
+              try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 25000);
+                try {
+                  const aiRes = await fetch(`${supabaseUrl}/functions/v1/analyze-video-content`, {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      "apikey": secretKey,
+                      "Authorization": `Bearer ${secretKey}`,
+                      "x-app-access-key": configuredAccessKey,
+                    },
+                    body: JSON.stringify({
+                      accessKey: configuredAccessKey,
+                      videoId: candidate.video_id,
+                    }),
+                    signal: controller.signal,
+                  });
+                  if (aiRes.ok) {
+                    const aiJson = await aiRes.json().catch(() => ({}));
+                    if (aiJson?.success) {
+                      aiReadyVideoIds.add(candidate.video_id);
+                    }
+                  }
+                } finally {
+                  clearTimeout(timeoutId);
+                }
+              } catch (aiItemErr: any) {
+                console.error(`Lỗi auto AI cho video ${candidate.video_id}:`, aiItemErr?.message || aiItemErr);
+              }
+            }
+          } catch (preAiErr: any) {
+            console.error("Lỗi trong bước tự động phân tích AI Siêu kèo trẻ:", preAiErr);
+          }
+
+          // 11b. Gửi từng thẻ Discord Rich Embed
           for (const alert of alertsToProcess) {
             const currentAttempts = (Number(alert.attempts) || 0) + 1;
 
@@ -887,6 +1067,7 @@ serve(async (req: Request) => {
                 viewDelta: alert.view_delta !== null ? Number(alert.view_delta) : null,
                 elapsedSeconds: alert.elapsed_seconds !== null ? Number(alert.elapsed_seconds) : null,
                 thresholdVph: Number(alert.threshold_vph),
+                aiReady: aiReadyVideoIds.has(alert.video_id),
               });
 
               const sendResult = await postDiscordWebhook(discordWebhookUrl, embedPayload);
@@ -931,6 +1112,13 @@ serve(async (req: Request) => {
         }
       } catch (alertProcessErr: any) {
         console.error("Lỗi trong vòng lặp gửi cảnh báo Discord:", alertProcessErr);
+      }
+
+      // 12. Tự động đồng bộ lượt xem & VPH cho các video đã xuất bản trong bảng production_items (1 batch request)
+      try {
+        await syncPublishedProductionMetrics(supabase, youtubeApiKey);
+      } catch (syncPubErr: any) {
+        console.error("Lỗi đồng bộ chỉ số video đã xuất bản:", syncPubErr);
       }
 
       finalStatus = channelsFailed === 0 ? "success" : channelsSuccess > 0 ? "partial" : "failed";

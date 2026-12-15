@@ -31,6 +31,40 @@ const VALID_STATUSES = [
 
 const VALID_PRIORITIES = ['low', 'normal', 'high'];
 
+const ITEM_SELECT = "*, videos(id, title, youtube_video_id, url, thumbnail_url, latest_view_count, latest_measured_vph, channels(name, handle, avatar_url))";
+
+function extractYoutubeVideoId(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    let candidate: string | null = null;
+
+    if (host === "youtu.be") {
+      candidate = u.pathname.split("/").filter(Boolean)[0] || null;
+    } else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+      if (u.pathname === "/watch" || u.pathname.startsWith("/watch")) {
+        candidate = u.searchParams.get("v");
+      } else {
+        const parts = u.pathname.split("/").filter(Boolean);
+        if (parts.length >= 2 && ["shorts", "live", "embed", "v"].includes(parts[0])) {
+          candidate = parts[1];
+        }
+      }
+    }
+
+    if (candidate && /^[a-zA-Z0-9_-]{6,20}$/.test(candidate)) {
+      return candidate;
+    }
+  } catch {
+    // Invalid URL
+  }
+  return null;
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -144,7 +178,7 @@ serve(async (req: Request) => {
             priority: validPriority,
             status: "idea",
           })
-          .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, channels(name, handle, avatar_url))")
+          .select(ITEM_SELECT)
           .single();
 
         if (insErr || !newItem) {
@@ -191,6 +225,12 @@ serve(async (req: Request) => {
         }
 
         if (publishedUrl !== undefined) {
+          const { data: currentRow } = await supabase
+            .from("production_items")
+            .select("published_youtube_id")
+            .eq("id", id)
+            .maybeSingle();
+
           if (publishedUrl && publishedUrl.trim()) {
             const urlStr = publishedUrl.trim();
             if (!urlStr.startsWith("http://") && !urlStr.startsWith("https://")) {
@@ -199,9 +239,22 @@ serve(async (req: Request) => {
                 { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
               );
             }
+            const nextYtId = extractYoutubeVideoId(urlStr);
             updates.published_url = urlStr;
+            updates.published_youtube_id = nextYtId;
+            if ((currentRow?.published_youtube_id || null) !== nextYtId) {
+              updates.published_title = null;
+              updates.published_views = null;
+              updates.published_vph = null;
+              updates.published_synced_at = null;
+            }
           } else {
             updates.published_url = null;
+            updates.published_youtube_id = null;
+            updates.published_title = null;
+            updates.published_views = null;
+            updates.published_vph = null;
+            updates.published_synced_at = null;
           }
         }
 
@@ -209,7 +262,7 @@ serve(async (req: Request) => {
           .from("production_items")
           .update(updates)
           .eq("id", id)
-          .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, channels(name, handle, avatar_url))")
+          .select(ITEM_SELECT)
           .single();
 
         if (updErr || !updatedItem) {
@@ -264,7 +317,7 @@ serve(async (req: Request) => {
           .from("production_items")
           .update(updates)
           .eq("id", id)
-          .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, channels(name, handle, avatar_url))")
+          .select(ITEM_SELECT)
           .single();
 
         if (statusErr || !updatedItem) {
@@ -297,7 +350,7 @@ serve(async (req: Request) => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", id)
-          .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, channels(name, handle, avatar_url))")
+          .select(ITEM_SELECT)
           .single();
 
         if (arcErr || !archivedItem) {
@@ -330,7 +383,7 @@ serve(async (req: Request) => {
             updated_at: new Date().toISOString(),
           })
           .eq("id", id)
-          .select("*, videos(id, title, youtube_video_id, url, thumbnail_url, channels(name, handle, avatar_url))")
+          .select(ITEM_SELECT)
           .single();
 
         if (resErr || !restoredItem) {

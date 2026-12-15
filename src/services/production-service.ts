@@ -25,6 +25,42 @@ import type {
 export { getStoredAccessKey, setStoredAccessKey, clearStoredAccessKey, AccessKeyRequiredError };
 
 /**
+ * Tách YouTube Video ID từ các định dạng link phổ biến:
+ * youtube.com/watch?v=..., m.youtube.com/watch?v=..., youtu.be/..., youtube.com/shorts/...
+ */
+export function extractYoutubeVideoId(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  try {
+    const u = new URL(trimmed);
+    const host = u.hostname.replace(/^www\./i, '').toLowerCase();
+    let candidate: string | null = null;
+
+    if (host === 'youtu.be') {
+      candidate = u.pathname.split('/').filter(Boolean)[0] || null;
+    } else if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'music.youtube.com') {
+      if (u.pathname === '/watch' || u.pathname.startsWith('/watch')) {
+        candidate = u.searchParams.get('v');
+      } else {
+        const parts = u.pathname.split('/').filter(Boolean);
+        if (parts.length >= 2 && ['shorts', 'live', 'embed', 'v'].includes(parts[0])) {
+          candidate = parts[1];
+        }
+      }
+    }
+
+    if (candidate && /^[a-zA-Z0-9_-]{6,20}$/.test(candidate)) {
+      return candidate;
+    }
+  } catch {
+    // Ignore invalid URL
+  }
+  return null;
+}
+
+/**
  * Chuẩn hóa URL video nguồn.
  * Nếu có dbUrl hợp lệ -> dùng dbUrl.
  * Nếu dbUrl null nhưng youtubeVideoId hợp lệ -> tạo URL youtube.
@@ -94,6 +130,17 @@ function mapDbRowToItem(row: any): ProductionItem {
     updatedAt: row.updated_at,
     publishedUrl: row.published_url,
     publishedAt: row.published_at,
+    publishedYoutubeId: row.published_youtube_id ?? null,
+    publishedTitle: row.published_title ?? null,
+    publishedViews:
+      row.published_views !== null && row.published_views !== undefined
+        ? Number(row.published_views)
+        : null,
+    publishedVph:
+      row.published_vph !== null && row.published_vph !== undefined
+        ? Number(row.published_vph)
+        : null,
+    publishedSyncedAt: row.published_synced_at ?? null,
     sourceVideo: video
       ? {
           id: video.id,
@@ -101,6 +148,14 @@ function mapDbRowToItem(row: any): ProductionItem {
           url: normalizeSourceVideoUrl(video.url, validYtId),
           youtubeVideoId: validYtId,
           thumbnailUrl: deriveProductionThumbnailUrl(video.thumbnail_url, validYtId),
+          latestViewCount:
+            video.latest_view_count !== null && video.latest_view_count !== undefined
+              ? Number(video.latest_view_count)
+              : null,
+          latestMeasuredVph:
+            video.latest_measured_vph !== null && video.latest_measured_vph !== undefined
+              ? Number(video.latest_measured_vph)
+              : null,
           channelName: channel?.name || 'Kênh đối thủ',
           channelHandle: channel?.handle || null,
           channelAvatarUrl: channel?.avatar_url || null,
@@ -125,7 +180,7 @@ export const productionService = {
 
     const { data, error } = await supabase
       .from('production_items')
-      .select('*, videos(id, title, youtube_video_id, url, thumbnail_url, channel_id, channels(name, handle, avatar_url))')
+      .select('*, videos(id, title, youtube_video_id, url, thumbnail_url, latest_view_count, latest_measured_vph, channel_id, channels(name, handle, avatar_url))')
       .order('updated_at', { ascending: false });
 
     if (error) {
@@ -257,6 +312,58 @@ export const productionService = {
   async deleteProductionItem(id: string, explicitKey?: string): Promise<string> {
     const res = await this._invokeProductionEdge('delete', { id }, explicitKey);
     return res.deletedId;
+  },
+
+  /**
+   * Đồng bộ lượt xem & VPH hiện tại cho video YouTube đã xuất bản từ YouTube Data API
+   */
+  async syncPublishedMetrics(
+    itemId?: string,
+    explicitKey?: string
+  ): Promise<{ syncedCount: number; items: ProductionItem[] }> {
+    const accessKey = explicitKey || getStoredAccessKey();
+    if (!accessKey) {
+      throw new AccessKeyRequiredError();
+    }
+    if (!isSupabaseConfigured()) {
+      throw new Error('Chưa kết nối cơ sở dữ liệu Supabase.');
+    }
+
+    const supabase = getSupabase()!;
+    const { data, error } = await supabase.functions.invoke('collect-youtube-data', {
+      body: {
+        accessKey,
+        action: 'sync_published',
+        itemId,
+      },
+    });
+
+    if (error) {
+      const { message, isAuthError } = await parseEdgeFunctionError(
+        error,
+        'Không thể cập nhật chỉ số video đã xuất bản.'
+      );
+      if (isAuthError) {
+        clearStoredAccessKey();
+        throw new AccessKeyRequiredError(INVALID_KEY_ERROR_MESSAGE);
+      }
+      throw new Error(message);
+    }
+
+    if (!data?.success) {
+      const errMsg = data?.error || 'Không thể cập nhật chỉ số video đã xuất bản.';
+      if (errMsg.includes('Mã truy cập') || errMsg.includes('truy cập')) {
+        clearStoredAccessKey();
+        throw new AccessKeyRequiredError(INVALID_KEY_ERROR_MESSAGE);
+      }
+      throw new Error(errMsg);
+    }
+
+    const syncedRows = Array.isArray(data.items) ? data.items : [];
+    return {
+      syncedCount: Number(data.syncedCount) || syncedRows.length,
+      items: syncedRows.map(mapDbRowToItem),
+    };
   },
 
   /**

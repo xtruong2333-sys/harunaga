@@ -15,6 +15,7 @@ export interface DiscordAlertPayloadInput {
   viewDelta?: number | null;
   elapsedSeconds?: number | null;
   thresholdVph: number;
+  aiReady?: boolean;
 }
 
 /**
@@ -95,7 +96,8 @@ export function buildDiscordEmbed(input: DiscordAlertPayloadInput) {
   const baseAppUrl = 'https://batbaidoithu.click/san-video';
   const aiDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}&ai=1` : baseAppUrl;
   const chartDeepLink = input.videoId ? `${baseAppUrl}?video=${input.videoId}` : baseAppUrl;
-  const description = `🤖 **[Phân Tích AI & Lấy Prompt](${aiDeepLink})**  •  📊 **[Biểu Đồ VPH](${chartDeepLink})**  •  ▶️ **[Mở YouTube](${input.videoUrl})**`;
+  const aiLabel = input.aiReady ? 'Xem Phân Tích AI (Đã Sẵn Sàng)' : 'Phân Tích AI & Lấy Prompt';
+  const description = `🤖 **[${aiLabel}](${aiDeepLink})**  •  📊 **[Biểu Đồ VPH](${chartDeepLink})**  •  ▶️ **[Mở YouTube](${input.videoUrl})**`;
 
   const resolvedThumb =
     input.thumbnailUrl ||

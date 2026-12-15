@@ -33,6 +33,8 @@ export interface ProductionSourceVideo {
   url: string | null;
   youtubeVideoId: string | null;
   thumbnailUrl: string | null;
+  latestViewCount?: number | null;
+  latestMeasuredVph?: number | null;
   channelName: string;
   channelHandle: string | null;
   channelAvatarUrl: string | null;
@@ -49,6 +51,11 @@ export interface ProductionItem {
   updatedAt: string;
   publishedUrl: string | null;
   publishedAt: string | null;
+  publishedYoutubeId?: string | null;
+  publishedTitle?: string | null;
+  publishedViews?: number | null;
+  publishedVph?: number | null;
+  publishedSyncedAt?: string | null;
   sourceVideo: ProductionSourceVideo | null;
 }
 

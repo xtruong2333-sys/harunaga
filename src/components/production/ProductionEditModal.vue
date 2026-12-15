@@ -52,17 +52,52 @@
       <!-- Published URL -->
       <div class="form-group">
         <label for="edit-published-url" class="form-label">
-          Liên kết bài đăng / video đã xuất bản
-          <span class="label-hint">(Bắt đầu bằng http:// hoặc https://)</span>
+          Link video YouTube của bạn
+          <span class="label-hint">(Hỗ trợ watch?v=, youtu.be/, /shorts/)</span>
         </label>
         <input
           id="edit-published-url"
+          ref="publishedUrlInputRef"
           v-model="formPublishedUrl"
           type="url"
           class="form-input"
-          placeholder="https://www.youtube.com/watch?v=..."
+          placeholder="https://www.youtube.com/watch?v=... hoặc https://youtu.be/..."
           :disabled="isSaving"
         />
+        <div v-if="detectedYoutubeId" class="yt-id-hint yt-id-hint--ok tabular-nums">
+          ✓ Đã nhận diện Video ID: <code>{{ detectedYoutubeId }}</code>
+        </div>
+        <div v-else-if="formPublishedUrl.trim().length > 0" class="yt-id-hint yt-id-hint--warn">
+          Chưa tách được Video ID YouTube chuẩn (watch?v=, youtu.be/, /shorts/).
+        </div>
+      </div>
+
+      <!-- Current Published Metrics Summary (if synced) -->
+      <div
+        v-if="item.publishedViews !== null && item.publishedViews !== undefined"
+        class="published-metrics-box tabular-nums"
+      >
+        <div class="published-metrics-head">
+          <span>Chỉ số thực tế video của bạn</span>
+          <a
+            v-if="item.publishedUrl"
+            :href="item.publishedUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="published-metrics-link"
+          >
+            Mở YouTube ↗
+          </a>
+        </div>
+        <div v-if="item.publishedTitle" class="published-metrics-title">
+          {{ item.publishedTitle }}
+        </div>
+        <div class="published-metrics-stats">
+          <span><b>{{ item.publishedViews.toLocaleString('vi-VN') }}</b> lượt xem</span>
+          <span v-if="item.publishedVph !== null && item.publishedVph !== undefined">
+            • <b>{{ Math.round(item.publishedVph).toLocaleString('vi-VN') }}</b> VPH trung bình
+          </span>
+        </div>
       </div>
 
       <!-- Notes -->
@@ -115,8 +150,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import type { ProductionItem, ProductionPriority, ProductionUpdateInput } from '@/types/production';
+import { extractYoutubeVideoId } from '@/services/production-service';
 import AppModal from '@/components/ui/AppModal.vue';
 import AppIcon from '@/components/ui/AppIcon.vue';
 
@@ -125,6 +161,7 @@ const props = defineProps<{
   item: ProductionItem | null;
   isSaving: boolean;
   modalError: string | null;
+  focusPublishedUrl?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -137,6 +174,9 @@ const formPriority = ref<ProductionPriority>('normal');
 const formPublishedUrl = ref('');
 const formNotes = ref('');
 const copiedNotes = ref(false);
+const publishedUrlInputRef = ref<HTMLInputElement | null>(null);
+
+const detectedYoutubeId = computed(() => extractYoutubeVideoId(formPublishedUrl.value));
 
 async function copyNotes() {
   if (!formNotes.value.trim()) return;
@@ -162,6 +202,16 @@ watch(
     }
   },
   { immediate: true }
+);
+
+watch(
+  () => [props.modelValue, props.focusPublishedUrl] as const,
+  async ([isOpen, shouldFocus]) => {
+    if (isOpen && shouldFocus) {
+      await nextTick();
+      publishedUrlInputRef.value?.focus();
+    }
+  }
 );
 
 function handleSubmit() {
@@ -201,9 +251,9 @@ function handleSubmit() {
 }
 
 .source-ref-card {
-  background: var(--bg-inset, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
-  border-radius: 8px;
+  background: var(--em-inset, var(--bg-inset, #f8fafc));
+  border: 1px solid var(--em-border, var(--border, #e2e8f0));
+  border-radius: 10px;
   padding: 10px 12px;
 }
 
@@ -211,7 +261,7 @@ function handleSubmit() {
   font-size: 0.6875rem;
   font-weight: 700;
   text-transform: uppercase;
-  color: #2563eb;
+  color: var(--em-accent-blue, #2563eb);
   letter-spacing: 0.03em;
   display: block;
   margin-bottom: 4px;
@@ -220,14 +270,81 @@ function handleSubmit() {
 .source-ref-title {
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--text-primary, #0f1f35);
+  color: var(--em-text, var(--text-primary, #0f1f35));
   line-height: 1.3;
 }
 
 .source-ref-channel {
   font-size: 0.75rem;
-  color: var(--text-secondary, #64748b);
+  color: var(--em-text-secondary, var(--text-secondary, #64748b));
   margin-top: 2px;
+}
+
+.yt-id-hint {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.yt-id-hint--ok {
+  color: var(--em-accent-emerald, #10b981);
+}
+
+.yt-id-hint--ok code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--em-accent-emerald-soft, rgba(16, 185, 129, 0.14));
+}
+
+.yt-id-hint--warn {
+  color: var(--em-accent-amber, #f59e0b);
+}
+
+.published-metrics-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--em-accent-emerald-soft, rgba(16, 185, 129, 0.12));
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.published-metrics-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--em-accent-emerald, #10b981);
+}
+
+.published-metrics-link {
+  color: var(--em-accent-emerald, #10b981);
+  text-decoration: none;
+  text-transform: none;
+}
+
+.published-metrics-link:hover {
+  text-decoration: underline;
+}
+
+.published-metrics-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--em-text, var(--text-primary, #0f1f35));
+}
+
+.published-metrics-stats {
+  font-size: 12px;
+  color: var(--em-text-secondary, var(--text-secondary, #64748b));
+}
+
+.published-metrics-stats b {
+  color: var(--em-text, var(--text-primary, #0f1f35));
 }
 
 .form-group {

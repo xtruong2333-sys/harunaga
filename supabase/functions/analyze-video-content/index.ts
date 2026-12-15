@@ -10,12 +10,12 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-app-access-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 interface AnalyzeRequest {
-  accessKey: string;
+  accessKey?: string;
   videoId: string;
 }
 
@@ -72,7 +72,8 @@ serve(async (req: Request) => {
 
   try {
     const body = (await req.json()) as AnalyzeRequest;
-    const { accessKey, videoId } = body || {};
+    const accessKey = body?.accessKey || req.headers.get("x-app-access-key") || "";
+    const { videoId } = body || {};
 
     // 1. Xác thực Mã Truy Cập Quản Trị (APP_WRITE_ACCESS_KEY)
     const configuredKey = Deno.env.get("APP_WRITE_ACCESS_KEY");

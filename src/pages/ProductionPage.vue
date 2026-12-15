@@ -11,6 +11,20 @@
 
       <div class="pr-header-actions">
         <button
+          v-if="hasPublishedYoutubeLinks"
+          type="button"
+          class="pr-btn pr-btn--emerald"
+          title="Cập nhật lượt xem & VPH mới nhất cho các video đã đăng"
+          :disabled="interactionsLocked || syncingAllPublished"
+          @click="handleSyncPublished()"
+        >
+          <svg :class="{ 'em-spin': syncingAllPublished }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          <span>{{ syncingAllPublished ? 'Đang đồng bộ...' : 'Cập nhật chỉ số đã đăng' }}</span>
+        </button>
+
+        <button
           type="button"
           class="pr-btn pr-btn--secondary"
           title="Tải lại danh sách tiến độ"
@@ -159,13 +173,17 @@
         </button>
       </div>
 
-      <!-- VIEW 1: KANBAN BOARD (Smooth horizontal scroll) -->
+      <!-- VIEW 1: KANBAN BOARD (Smooth horizontal scroll + Drag & Drop) -->
       <div v-else-if="viewMode === 'board'" class="pr-kanban-scroll">
         <div class="pr-kanban-track">
           <section
             v-for="col in visibleColumns"
             :key="col.status"
             class="pr-col"
+            :class="{ 'is-drag-over': dragOverStatus === col.status }"
+            @dragover.prevent="onDragOverCol(col.status)"
+            @dragleave="onDragLeaveCol(col.status)"
+            @drop.prevent="onDropOnCol(col.status)"
           >
             <header class="pr-col__head">
               <div class="pr-col__title-wrap">
@@ -188,6 +206,9 @@
                 :key="card.id"
                 class="pr-card"
                 :class="{ 'is-busy': busyItemIds.has(card.id) }"
+                :draggable="!interactionsLocked"
+                @dragstart="onDragStart($event, card)"
+                @dragend="onDragEnd"
               >
                 <!-- Optional 16:9 Source Thumbnail -->
                 <div
@@ -225,6 +246,86 @@
                 >
                   {{ card.notes }}
                 </p>
+
+                <!-- Published Performance Comparison Card (only in Published column) -->
+                <div v-if="card.status === 'published'" class="pr-compare-box tabular-nums">
+                  <div class="pr-compare-head">
+                    <span class="pr-compare-kicker">Đối chiếu hiệu quả</span>
+                    <a
+                      v-if="card.publishedUrl"
+                      :href="card.publishedUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="pr-compare-link"
+                      @click.stop
+                    >
+                      Mở video ↗
+                    </a>
+                  </div>
+
+                  <div class="pr-compare-grid">
+                    <div class="pr-compare-col pr-compare-col--yours">
+                      <div class="pr-compare-label">Video của bạn</div>
+                      <template v-if="card.publishedUrl">
+                        <div class="pr-compare-views">
+                          {{ card.publishedViews !== null && card.publishedViews !== undefined ? formatCompact(card.publishedViews) : 'Chờ đo' }}
+                          <span class="pr-compare-unit">view</span>
+                        </div>
+                        <div
+                          class="pr-compare-vph"
+                          :class="isBeatingCompetitor(card) ? 'pr-text-emerald' : ''"
+                        >
+                          {{ card.publishedVph !== null && card.publishedVph !== undefined ? `${formatExact(card.publishedVph)} VPH` : '—' }}
+                        </div>
+                      </template>
+                      <template v-else>
+                        <div class="pr-compare-missing">Chưa gắn link</div>
+                      </template>
+                    </div>
+
+                    <div class="pr-compare-col">
+                      <div class="pr-compare-label">Đối thủ gốc</div>
+                      <div class="pr-compare-views">
+                        {{ card.sourceVideo?.latestViewCount !== null && card.sourceVideo?.latestViewCount !== undefined ? formatCompact(card.sourceVideo.latestViewCount) : '—' }}
+                        <span v-if="card.sourceVideo?.latestViewCount !== null && card.sourceVideo?.latestViewCount !== undefined" class="pr-compare-unit">view</span>
+                      </div>
+                      <div class="pr-compare-vph">
+                        {{ card.sourceVideo?.latestMeasuredVph !== null && card.sourceVideo?.latestMeasuredVph !== undefined ? `${formatExact(card.sourceVideo.latestMeasuredVph)} VPH` : '—' }}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="card.publishedTitle" class="pr-compare-yt-title" :title="card.publishedTitle">
+                    {{ card.publishedTitle }}
+                  </div>
+
+                  <div class="pr-compare-actions">
+                    <button
+                      v-if="card.publishedYoutubeId"
+                      type="button"
+                      class="pr-sync-btn"
+                      :disabled="interactionsLocked || syncingItemIds.has(card.id)"
+                      @click.stop="handleSyncPublished(card.id)"
+                    >
+                      <svg :class="{ 'em-spin': syncingItemIds.has(card.id) }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+                      </svg>
+                      <span>{{ syncingItemIds.has(card.id) ? 'Đang cập nhật...' : 'Cập nhật chỉ số' }}</span>
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      class="pr-sync-btn pr-sync-btn--attach"
+                      :disabled="interactionsLocked"
+                      @click.stop="openEditModal(card, true)"
+                    >
+                      {{ card.publishedUrl ? 'Sửa link YouTube' : '+ Gắn link video YouTube của bạn' }}
+                    </button>
+                    <span v-if="card.publishedSyncedAt" class="pr-compare-synced">
+                      {{ formatRelativeTime(card.publishedSyncedAt) }}
+                    </span>
+                  </div>
+                </div>
 
                 <!-- Stage Switcher Select -->
                 <div class="pr-card__stage-row">
@@ -347,6 +448,36 @@
                         {{ item.sourceVideo?.channelName || (item.sourceVideoId ? 'Video nguồn không còn trong hệ thống.' : 'Ý tưởng tự lên') }}
                         <template v-if="item.notes"> • {{ item.notes.slice(0, 75) }}{{ item.notes.length > 75 ? '...' : '' }}</template>
                       </div>
+                      <div v-if="item.status === 'published'" class="pr-table-compare tabular-nums">
+                        <template v-if="item.publishedUrl">
+                          <a
+                            :href="item.publishedUrl"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="pr-compare-link"
+                          >
+                            Video của bạn ↗
+                          </a>
+                          <span>
+                            {{ item.publishedViews !== null && item.publishedViews !== undefined ? `${formatCompact(item.publishedViews)} view` : 'Chờ đo' }}
+                            <template v-if="item.publishedVph !== null && item.publishedVph !== undefined">
+                              • {{ formatExact(item.publishedVph) }} VPH
+                            </template>
+                          </span>
+                          <span v-if="item.sourceVideo?.latestMeasuredVph" class="pr-muted">
+                            (Đối thủ: {{ formatCompact(item.sourceVideo.latestViewCount || 0) }} view • {{ formatExact(item.sourceVideo.latestMeasuredVph) }} VPH)
+                          </span>
+                        </template>
+                        <button
+                          v-else
+                          type="button"
+                          class="pr-tbtn pr-tbtn--emerald"
+                          style="margin-left: 0;"
+                          @click="openEditModal(item, true)"
+                        >
+                          + Gắn link video YouTube của bạn
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </td>
@@ -372,6 +503,15 @@
                 </td>
                 <td class="text-right pr-muted">{{ formatRelativeTime(item.updatedAt) }}</td>
                 <td class="text-right pr-table-actions">
+                  <button
+                    v-if="item.status === 'published' && item.publishedYoutubeId"
+                    type="button"
+                    class="pr-tbtn pr-tbtn--emerald"
+                    :disabled="interactionsLocked || syncingItemIds.has(item.id)"
+                    @click="handleSyncPublished(item.id)"
+                  >
+                    {{ syncingItemIds.has(item.id) ? 'Đang đo...' : 'Cập nhật chỉ số' }}
+                  </button>
                   <button type="button" class="pr-tbtn" :disabled="interactionsLocked" @click="openEditModal(item)">
                     Sửa
                   </button>
@@ -415,6 +555,7 @@
       :item="editingItem"
       :is-saving="isSavingEdit || editingItemBusy"
       :modal-error="editModalError"
+      :focus-published-url="focusPublishedUrlInModal"
       @save="handleSaveEdit"
     />
 
@@ -484,6 +625,14 @@ const loading = ref(false);
 const error = ref<string | null>(null);
 const busyItemIds = ref<Set<string>>(new Set());
 const isAnyMutationBusy = computed(() => busyItemIds.value.size > 0);
+const syncingItemIds = ref<Set<string>>(new Set());
+const syncingAllPublished = ref(false);
+const draggingItemId = ref<string | null>(null);
+const dragOverStatus = ref<ProductionStatus | null>(null);
+
+const hasPublishedYoutubeLinks = computed(() =>
+  items.value.some((i) => i.status !== 'archived' && Boolean(i.publishedYoutubeId))
+);
 
 const showAccessKeyModal = ref(false);
 const accessKeyError = ref<string | null>(null);
@@ -678,6 +827,41 @@ function onSelectStatus(id: string, e: Event) {
   handleChangeStatus({ id, status: val });
 }
 
+function onDragStart(e: DragEvent, card: ProductionItem) {
+  if (interactionsLocked.value) return;
+  draggingItemId.value = card.id;
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', card.id);
+  }
+}
+
+function onDragOverCol(status: ProductionStatus) {
+  if (draggingItemId.value) {
+    dragOverStatus.value = status;
+  }
+}
+
+function onDragLeaveCol(status: ProductionStatus) {
+  if (dragOverStatus.value === status) {
+    dragOverStatus.value = null;
+  }
+}
+
+function onDropOnCol(status: ProductionStatus) {
+  const id = draggingItemId.value;
+  draggingItemId.value = null;
+  dragOverStatus.value = null;
+  if (id) {
+    handleChangeStatus({ id, status });
+  }
+}
+
+function onDragEnd() {
+  draggingItemId.value = null;
+  dragOverStatus.value = null;
+}
+
 async function handleChangeStatus({ id, status }: { id: string; status: ProductionStatus }) {
   if (interactionsLocked.value) return;
   const target = items.value.find((i) => i.id === id);
@@ -688,6 +872,9 @@ async function handleChangeStatus({ id, status }: { id: string; status: Producti
     const idx = items.value.findIndex((i) => i.id === id);
     if (idx !== -1) items.value[idx] = updated;
     showToast(`Đã chuyển sang "${STATUS_LABELS[status]}"`, 'success');
+    if (status === 'published' && !updated.publishedUrl) {
+      openEditModal(updated, true);
+    }
   }, [id]);
 }
 
@@ -718,16 +905,43 @@ const showEditModal = ref(false);
 const editingItem = ref<ProductionItem | null>(null);
 const isSavingEdit = ref(false);
 const editModalError = ref<string | null>(null);
+const focusPublishedUrlInModal = ref(false);
 
 const editingItemBusy = computed(
   () => !!editingItem.value && busyItemIds.value.has(editingItem.value.id)
 );
 
-function openEditModal(item: ProductionItem) {
+function openEditModal(item: ProductionItem, focusPublishedUrl = false) {
   if (interactionsLocked.value) return;
   editingItem.value = item;
   editModalError.value = null;
+  focusPublishedUrlInModal.value = focusPublishedUrl;
   showEditModal.value = true;
+}
+
+async function handleSyncPublished(itemId?: string) {
+  if (interactionsLocked.value) return;
+  const busyIds = itemId ? [itemId] : undefined;
+  if (itemId) syncingItemIds.value.add(itemId);
+  else syncingAllPublished.value = true;
+
+  try {
+    await executeWithAccessKey(async (key) => {
+      const res = await productionService.syncPublishedMetrics(itemId, key);
+      if (res.items.length > 0) {
+        for (const syncedItem of res.items) {
+          const idx = items.value.findIndex((i) => i.id === syncedItem.id);
+          if (idx !== -1) items.value[idx] = syncedItem;
+        }
+        showToast(`Đã cập nhật chỉ số cho ${res.syncedCount} video đã đăng!`, 'success');
+      } else {
+        showToast('Chưa tìm thấy video YouTube hợp lệ để đồng bộ chỉ số.', 'info');
+      }
+    }, busyIds);
+  } finally {
+    if (itemId) syncingItemIds.value.delete(itemId);
+    else syncingAllPublished.value = false;
+  }
 }
 
 async function handleSaveEdit(updateInput: ProductionUpdateInput) {
@@ -742,7 +956,23 @@ async function handleSaveEdit(updateInput: ProductionUpdateInput) {
       if (idx !== -1) items.value[idx] = updated;
       showEditModal.value = false;
       editingItem.value = null;
+      focusPublishedUrlInModal.value = false;
       showToast('Đã lưu thay đổi mục sản xuất.', 'success');
+
+      if (updated.publishedYoutubeId && updated.publishedViews === null) {
+        try {
+          syncingItemIds.value.add(updated.id);
+          const syncRes = await productionService.syncPublishedMetrics(updated.id, key);
+          if (syncRes.items[0]) {
+            const sIdx = items.value.findIndex((i) => i.id === updated.id);
+            if (sIdx !== -1) items.value[sIdx] = syncRes.items[0];
+          }
+        } catch {
+          // Non-fatal: hourly collector will retry sync
+        } finally {
+          syncingItemIds.value.delete(updated.id);
+        }
+      }
     },
     [updateInput.id],
     (err) => {
@@ -798,6 +1028,22 @@ function openSourceVideo(item: ProductionItem) {
 
 function getDisplayTitle(item: ProductionItem): string {
   return item.workingTitle || item.sourceVideo?.title || 'Ý tưởng chưa đặt tên';
+}
+
+function formatExact(val: number): string {
+  return Math.round(val).toLocaleString('vi-VN');
+}
+
+function formatCompact(val: number): string {
+  if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1).replace('.0', '')}M`;
+  if (val >= 1_000) return `${(val / 1_000).toFixed(1).replace('.0', '')}K`;
+  return String(Math.round(val));
+}
+
+function isBeatingCompetitor(card: ProductionItem): boolean {
+  const yours = card.publishedVph;
+  const rival = card.sourceVideo?.latestMeasuredVph;
+  return Boolean(yours !== null && yours !== undefined && rival !== null && rival !== undefined && yours >= rival);
 }
 
 function formatRelativeTime(iso: string): string {
@@ -879,6 +1125,22 @@ onMounted(() => {
 
 .pr-btn--secondary:hover:not(:disabled) {
   background: var(--em-surface-elevated);
+}
+
+.pr-btn--emerald {
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.pr-btn--emerald:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.2);
+}
+
+.pr-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 /* KPIs */
@@ -1105,6 +1367,12 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.pr-col.is-drag-over {
+  border-color: var(--em-accent-emerald);
+  background: rgba(16, 185, 129, 0.06);
 }
 
 @media (max-width: 767px) {
@@ -1267,6 +1535,155 @@ onMounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+/* Published vs Competitor Comparison Box */
+.pr-compare-box {
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pr-compare-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pr-compare-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--em-text-muted);
+}
+
+.pr-compare-link {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--em-accent-emerald);
+  text-decoration: none;
+}
+
+.pr-compare-link:hover {
+  text-decoration: underline;
+}
+
+.pr-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pr-compare-col {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--em-bg);
+  border: 1px solid var(--em-border);
+  min-width: 0;
+}
+
+.pr-compare-col--yours {
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.pr-compare-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--em-text-muted);
+}
+
+.pr-compare-views {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--em-text);
+}
+
+.pr-compare-unit {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--em-text-muted);
+}
+
+.pr-compare-vph {
+  margin-top: 1px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--em-text-secondary);
+}
+
+.pr-compare-missing {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--em-accent-amber);
+  font-weight: 600;
+}
+
+.pr-compare-yt-title {
+  font-size: 11px;
+  color: var(--em-text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pr-compare-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pr-sync-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pr-sync-btn:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.pr-sync-btn svg {
+  width: 11px;
+  height: 11px;
+}
+
+.pr-sync-btn--attach {
+  width: 100%;
+  justify-content: center;
+  border-color: var(--em-border);
+  background: var(--em-bg);
+  color: var(--em-text);
+}
+
+.pr-compare-synced {
+  font-size: 10px;
+  color: var(--em-text-muted);
+}
+
+.pr-table-compare {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--em-text-secondary);
 }
 
 .pr-stage-select {

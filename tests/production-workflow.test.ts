@@ -1459,5 +1459,16 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 9: Tiến Độ Sản Xuất 
         deleteSpy.mockRestore();
       }
     });
+
+    it('extractYoutubeVideoId tách chính xác ID từ các định dạng watch, youtu.be và shorts', async () => {
+      const { extractYoutubeVideoId } = await import('../src/services/production-service');
+
+      expect(extractYoutubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+      expect(extractYoutubeVideoId('https://m.youtube.com/watch?v=abc_123-XYZ&t=42s')).toBe('abc_123-XYZ');
+      expect(extractYoutubeVideoId('https://youtu.be/WSxVIuc-7pc?si=share123')).toBe('WSxVIuc-7pc');
+      expect(extractYoutubeVideoId('https://www.youtube.com/shorts/shortVid99?feature=share')).toBe('shortVid99');
+      expect(extractYoutubeVideoId('https://example.com/not-youtube')).toBeNull();
+      expect(extractYoutubeVideoId('')).toBeNull();
+    });
   });
 });
