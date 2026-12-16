@@ -268,7 +268,7 @@
               v-if="showHiddenAndSaved && hiddenVideoIds.size > 0"
               type="button"
               class="sv-unhide-all-btn"
-              @click="handleUnhideAll"
+              @click="handleUnhideAll()"
             >
               Bỏ ẩn tất cả ({{ hiddenVideoIds.size }})
             </button>
@@ -299,46 +299,6 @@
           <div class="sv-card-skel__body">
             <div class="sv-card-skel__line skeleton-shimmer"></div>
             <div class="sv-card-skel__line sv-card-skel__line--short skeleton-shimmer"></div>
-          </div>
-        </div>
-
-        <!-- Secondary Visibility Strip: Result Summary + Toggle Hidden / Saved -->
-        <div class="sv-filter-meta-row">
-          <div class="sv-filter-meta-left tabular-nums">
-            <span>Hiển thị <b>{{ formatExact(filteredVideos.length) }}</b> video</span>
-            <span
-              v-if="!showHiddenAndSaved && hiddenOrSavedTotalCount > 0"
-              class="sv-filter-meta-hint"
-            >
-              · Đang ẩn {{ formatExact(hiddenOrSavedTotalCount) }} kèo đã bỏ qua / đã thêm Sản Xuất
-            </span>
-          </div>
-
-          <div class="sv-filter-meta-right">
-            <button
-              v-if="showHiddenAndSaved && hiddenVideoIds.size > 0"
-              type="button"
-              class="sv-unhide-all-btn"
-              @click="handleUnhideAll"
-            >
-              Bỏ ẩn tất cả ({{ hiddenVideoIds.size }})
-            </button>
-
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="showHiddenAndSaved"
-              class="sv-visibility-switch"
-              :class="{ 'is-on': showHiddenAndSaved }"
-              :title="`Đã ẩn: ${hiddenInLoadedCount} · Đã thêm Sản Xuất: ${savedInLoadedCount}`"
-              @click="showHiddenAndSaved = !showHiddenAndSaved"
-            >
-              <span class="sv-switch-track" aria-hidden="true">
-                <span class="sv-switch-thumb"></span>
-              </span>
-              <span class="sv-switch-label">Hiện đã ẩn / đã lưu</span>
-              <span class="sv-switch-count tabular-nums">{{ hiddenOrSavedTotalCount }}</span>
-            </button>
           </div>
         </div>
       </section>
@@ -704,6 +664,8 @@ import {
   loadHiddenVideoIds,
   toggleHiddenVideoId,
   clearHiddenVideoIds,
+  fetchHiddenVideoIdsFromSupabase,
+  syncHiddenVideoAction,
 } from '@/utils/hidden-videos';
 import type { VideoListItem } from '@/types/video';
 
@@ -809,7 +771,12 @@ const activeFilterCount = computed(() => {
 const inProductionIds = ref<Set<string>>(new Set());
 const aiAnalyzedIds = ref<Set<string>>(new Set());
 const addingProdId = ref<string | null>(null);
-const pendingProdVideo = ref<EnrichedVideo | null>(null);
+const pendingAuthAction = ref<
+  | { type: 'add-prod'; video: EnrichedVideo }
+  | { type: 'toggle-hide'; video: EnrichedVideo }
+  | { type: 'unhide-all' }
+  | null
+>(null);
 const showAccessKeyModal = ref(false);
 const accessKeyError = ref<string | null>(null);
 
@@ -1074,12 +1041,17 @@ async function loadData(options: { forceRefresh?: boolean } = {}) {
   }
 
   try {
-    const [batch, analyzedSet] = await Promise.all([
+    const [batch, analyzedSet, remoteHiddenSet] = await Promise.all([
       videoService.fetchSanVideoInitialBatch(400),
       aiContentService.fetchAnalyzedVideoIds(),
+      fetchHiddenVideoIdsFromSupabase(),
       channelStore.channels.length === 0 ? channelStore.fetchChannels() : Promise.resolve(),
       loadInProductionSet(),
     ]);
+
+    if (remoteHiddenSet) {
+      hiddenVideoIds.value = remoteHiddenSet;
+    }
 
     const enriched = enrichVideos(batch.videos);
     allVideos.value = enriched;
@@ -1159,19 +1131,46 @@ function onAiAnalyzed(videoId: string) {
   aiAnalyzedIds.value = next;
 }
 
-function handleToggleHideVideo(video: EnrichedVideo) {
-  const { next, isHidden } = toggleHiddenVideoId(hiddenVideoIds.value, video.id);
-  hiddenVideoIds.value = next;
-  if (isHidden) {
-    showToast('Đã ẩn video khỏi danh sách săn kèo', 'info', 2600);
-  } else {
-    showToast('Đã hiện lại video trong danh sách', 'success', 2400);
+async function handleToggleHideVideo(video: EnrichedVideo, explicitKey?: string) {
+  const wasHidden = hiddenVideoIds.value.has(video.id);
+  const op = wasHidden ? 'unhide' : 'hide';
+  accessKeyError.value = null;
+
+  try {
+    await syncHiddenVideoAction(op, video.id, explicitKey);
+    const { next, isHidden } = toggleHiddenVideoId(hiddenVideoIds.value, video.id);
+    hiddenVideoIds.value = next;
+    if (isHidden) {
+      showToast('Đã ẩn video & đồng bộ lên hệ thống', 'info', 2600);
+    } else {
+      showToast('Đã hiện lại video & đồng bộ lên hệ thống', 'success', 2400);
+    }
+  } catch (err: any) {
+    if (err instanceof AccessKeyRequiredError) {
+      pendingAuthAction.value = { type: 'toggle-hide', video };
+      accessKeyError.value = err.message;
+      showAccessKeyModal.value = true;
+    } else {
+      showToast(err?.message || 'Không thể đồng bộ trạng thái ẩn video.', 'error');
+    }
   }
 }
 
-function handleUnhideAll() {
-  hiddenVideoIds.value = clearHiddenVideoIds();
-  showToast('Đã bỏ ẩn toàn bộ video đã bỏ qua', 'success', 2600);
+async function handleUnhideAll(explicitKey?: string) {
+  accessKeyError.value = null;
+  try {
+    await syncHiddenVideoAction('clear', undefined, explicitKey);
+    hiddenVideoIds.value = clearHiddenVideoIds();
+    showToast('Đã bỏ ẩn toàn bộ video & đồng bộ lên hệ thống', 'success', 2600);
+  } catch (err: any) {
+    if (err instanceof AccessKeyRequiredError) {
+      pendingAuthAction.value = { type: 'unhide-all' };
+      accessKeyError.value = err.message;
+      showAccessKeyModal.value = true;
+    } else {
+      showToast(err?.message || 'Không thể bỏ ẩn toàn bộ video.', 'error');
+    }
+  }
 }
 
 async function handleQuickAddToProduction(video: EnrichedVideo, explicitKey?: string) {
@@ -1202,7 +1201,7 @@ async function handleQuickAddToProduction(video: EnrichedVideo, explicitKey?: st
     showToast('Đã tạo thẻ mới trong Tiến Độ Sản Xuất!', 'success');
   } catch (err: any) {
     if (err instanceof AccessKeyRequiredError) {
-      pendingProdVideo.value = video;
+      pendingAuthAction.value = { type: 'add-prod', video };
       accessKeyError.value = err.message;
       showAccessKeyModal.value = true;
     } else {
@@ -1215,10 +1214,15 @@ async function handleQuickAddToProduction(video: EnrichedVideo, explicitKey?: st
 
 function onAccessKeyConfirmed(key: string) {
   showAccessKeyModal.value = false;
-  const v = pendingProdVideo.value;
-  pendingProdVideo.value = null;
-  if (v) {
-    handleQuickAddToProduction(v, key);
+  const action = pendingAuthAction.value;
+  pendingAuthAction.value = null;
+  if (!action) return;
+  if (action.type === 'add-prod') {
+    handleQuickAddToProduction(action.video, key);
+  } else if (action.type === 'toggle-hide') {
+    handleToggleHideVideo(action.video, key);
+  } else if (action.type === 'unhide-all') {
+    handleUnhideAll(key);
   }
 }
 

@@ -8,13 +8,22 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 interface ManageProductionRequest {
   accessKey: string;
-  action: 'create' | 'update' | 'change_status' | 'archive' | 'restore' | 'delete';
+  action:
+    | 'create'
+    | 'update'
+    | 'change_status'
+    | 'archive'
+    | 'restore'
+    | 'delete'
+    | 'hide_video'
+    | 'unhide_video'
+    | 'clear_hidden_videos';
   payload?: any;
 }
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-app-access-key",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
@@ -72,7 +81,8 @@ serve(async (req: Request) => {
 
   try {
     const body = (await req.json()) as ManageProductionRequest;
-    const { accessKey, action, payload } = body || {};
+    const accessKey = body?.accessKey || req.headers.get("x-app-access-key") || "";
+    const { action, payload } = body || {};
 
     // 1. Xác thực Mã Truy Cập Quản Trị (APP_WRITE_ACCESS_KEY)
     const configuredKey = Deno.env.get("APP_WRITE_ACCESS_KEY");
@@ -423,6 +433,84 @@ serve(async (req: Request) => {
 
         return new Response(
           JSON.stringify({ success: true, deletedId: id }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "hide_video": {
+        const { videoId } = payload || {};
+
+        if (!videoId || !uuidRegex.test(videoId)) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Mã định danh video không hợp lệ." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const nowIso = new Date().toISOString();
+        const { error: hideErr } = await supabase
+          .from("hidden_videos")
+          .upsert(
+            { video_id: videoId, hidden_at: nowIso },
+            { onConflict: "video_id" }
+          );
+
+        if (hideErr) {
+          return new Response(
+            JSON.stringify({ success: false, error: hideErr.message || "Không thể ẩn video." }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({ success: true, videoId, hidden: true }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "unhide_video": {
+        const { videoId } = payload || {};
+
+        if (!videoId || !uuidRegex.test(videoId)) {
+          return new Response(
+            JSON.stringify({ success: false, error: "Mã định danh video không hợp lệ." }),
+            { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        const { error: unhideErr } = await supabase
+          .from("hidden_videos")
+          .delete()
+          .eq("video_id", videoId);
+
+        if (unhideErr) {
+          return new Response(
+            JSON.stringify({ success: false, error: unhideErr.message || "Không thể bỏ ẩn video." }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({ success: true, videoId, hidden: false }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      case "clear_hidden_videos": {
+        const { error: clearErr } = await supabase
+          .from("hidden_videos")
+          .delete()
+          .neq("video_id", "00000000-0000-0000-0000-000000000000");
+
+        if (clearErr) {
+          return new Response(
+            JSON.stringify({ success: false, error: clearErr.message || "Không thể bỏ ẩn toàn bộ video." }),
+            { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          );
+        }
+
+        return new Response(
+          JSON.stringify({ success: true, cleared: true }),
           { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }

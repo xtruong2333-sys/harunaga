@@ -811,6 +811,49 @@
                       </div>
                       <p class="em-ai-studio-text em-italic">{{ introScriptEn }}</p>
                     </div>
+
+                    <div v-if="srtTemplateEn" class="em-ai-studio-block">
+                      <div class="em-ai-studio-head">
+                        <span>Khung phụ đề (.SRT EN)</span>
+                        <div class="em-ai-head-actions">
+                          <button
+                            type="button"
+                            class="em-copy-btn"
+                            @click="copySnippet(srtTemplateEn, 'Đã sao chép nội dung phụ đề .SRT!')"
+                          >
+                            Copy
+                          </button>
+                          <button
+                            type="button"
+                            class="em-copy-btn em-copy-btn--srt"
+                            @click="downloadSrtFile"
+                          >
+                            Tải .SRT
+                          </button>
+                        </div>
+                      </div>
+                      <pre class="em-ai-srt-preview">{{ srtTemplateEn }}</pre>
+                    </div>
+
+                    <div v-if="communityPollEn?.question" class="em-ai-studio-block">
+                      <div class="em-ai-studio-head">
+                        <span>Community Poll (EN)</span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(communityPollText, 'Đã sao chép Community Poll (EN)!')"
+                        >
+                          Copy Poll
+                        </button>
+                      </div>
+                      <p class="em-ai-studio-text em-font-bold">{{ communityPollEn.question }}</p>
+                      <ul v-if="communityPollEn.options.length" class="em-ai-poll-options">
+                        <li v-for="(opt, idx) in communityPollEn.options" :key="`poll-opt-${idx}`">
+                          <span class="em-ai-poll-idx tabular-nums">{{ idx + 1 }}</span>
+                          <span>{{ opt }}</span>
+                        </li>
+                      </ul>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -834,7 +877,13 @@ import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
 import { useToast } from '@/composables/useToast';
 import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
 import { videoService } from '@/services/video-service';
-import { aiContentService, deriveThumbnailUrl, getStoredAccessKey } from '@/services/ai-content-service';
+import {
+  aiContentService,
+  buildSrtFilename,
+  deriveThumbnailUrl,
+  formatCommunityPollText,
+  getStoredAccessKey,
+} from '@/services/ai-content-service';
 import { productionService, AccessKeyRequiredError } from '@/services/production-service';
 import { decodeHtmlEntities } from '@/utils/html-entities';
 import type { VideoDetail, VideoListItem } from '@/types/video';
@@ -903,8 +952,18 @@ const vietnameseThumbnails = computed(() => currentAnalysis.value?.thumbnail_con
 const seoDescriptionEn = computed(() => currentAnalysis.value?.seo_description_en?.trim() || '');
 const seoTagsEn = computed(() => currentAnalysis.value?.seo_tags_en?.trim() || '');
 const introScriptEn = computed(() => currentAnalysis.value?.intro_script_en?.trim() || '');
+const srtTemplateEn = computed(() => currentAnalysis.value?.srt_template_en?.trim() || '');
+const communityPollEn = computed(() => currentAnalysis.value?.community_poll_en || null);
+const communityPollText = computed(() => formatCommunityPollText(communityPollEn.value));
 const hasStudioPackage = computed(
-  () => Boolean(seoDescriptionEn.value || seoTagsEn.value || introScriptEn.value)
+  () =>
+    Boolean(
+      seoDescriptionEn.value ||
+        seoTagsEn.value ||
+        introScriptEn.value ||
+        srtTemplateEn.value ||
+        communityPollEn.value?.question
+    )
 );
 
 const isInProduction = computed(() => {
@@ -1356,6 +1415,23 @@ async function copyStudioPackage() {
     channelName.value
   );
   await copySnippet(formatted, 'Đã sao chép Trọn Gói YouTube Studio & Whisk (dán vào Notepad)!');
+}
+
+function downloadSrtFile() {
+  if (!srtTemplateEn.value || typeof document === 'undefined') return;
+  const preferredTitle =
+    englishTitles.value[0] || detail.value?.title || props.previewVideo?.title || 'subtitles';
+  const filename = buildSrtFilename(decodeHtmlEntities(preferredTitle));
+  const blob = new Blob([`${srtTemplateEn.value}\n`], { type: 'application/x-subrip;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Đã tải file phụ đề ${filename}`, 'success');
 }
 
 let backdropPressedOutside = false;
@@ -2476,6 +2552,74 @@ function getSnapRatio(vph: number | null): number | null {
 .em-ai-tags-text {
   color: var(--em-text-secondary);
   font-size: 13.5px;
+}
+
+.em-ai-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.em-copy-btn--srt {
+  background: var(--em-accent-emerald-soft);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: var(--em-accent-emerald);
+}
+
+.em-copy-btn--srt:hover {
+  background: rgba(16, 185, 129, 0.22);
+}
+
+.em-ai-srt-preview {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface);
+  color: var(--em-text-secondary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 170px;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.em-ai-poll-options {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.em-ai-poll-options li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface);
+  font-size: 13.5px;
+  color: var(--em-text);
+}
+
+.em-ai-poll-idx {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--em-surface-elevated);
+  border: 1px solid var(--em-border);
+  color: var(--em-text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .em-ai-kicker {

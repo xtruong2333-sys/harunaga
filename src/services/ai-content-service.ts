@@ -12,14 +12,52 @@ import {
   AccessKeyRequiredError,
   INVALID_KEY_ERROR_MESSAGE,
 } from './channel-service';
-import type { AiContentAnalysis, AiVideoOption, StoredAiAnalysisRecord } from '@/types/ai-content';
+import type {
+  AiContentAnalysis,
+  AiVideoOption,
+  CommunityPollEn,
+  StoredAiAnalysisRecord,
+} from '@/types/ai-content';
 
 export { getStoredAccessKey, setStoredAccessKey, clearStoredAccessKey, AccessKeyRequiredError };
 
 const AI_ANALYSES_CACHE_KEY = 'bbdt_ai_analyses_cache_v1';
 const MAX_CACHED_AI_ANALYSES = 50;
 
+export function buildSrtFilename(videoTitle: string | null | undefined): string {
+  const base = (videoTitle || 'subtitles')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 72);
+  return `${base || 'subtitles'}.srt`;
+}
+
+export function formatCommunityPollText(poll: CommunityPollEn | null | undefined): string {
+  if (!poll || !poll.question) return '';
+  const lines = [`Poll: ${poll.question}`];
+  (poll.options || []).forEach((opt, idx) => {
+    lines.push(`${idx + 1}. ${opt}`);
+  });
+  return lines.join('\n');
+}
+
 export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
+  const rawPoll = raw?.community_poll_en;
+  const normalizedPoll: CommunityPollEn | null =
+    rawPoll && typeof rawPoll.question === 'string' && rawPoll.question.trim()
+      ? {
+          question: rawPoll.question.trim(),
+          options: Array.isArray(rawPoll.options)
+            ? rawPoll.options.map((o: any) => String(o || '').trim()).filter(Boolean).slice(0, 4)
+            : [],
+        }
+      : null;
+
   return {
     summary: typeof raw?.summary === 'string' ? raw.summary : '',
     content_angle: typeof raw?.content_angle === 'string' ? raw.content_angle : '',
@@ -31,6 +69,8 @@ export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
     seo_description_en: typeof raw?.seo_description_en === 'string' ? raw.seo_description_en : '',
     seo_tags_en: typeof raw?.seo_tags_en === 'string' ? raw.seo_tags_en : '',
     intro_script_en: typeof raw?.intro_script_en === 'string' ? raw.intro_script_en : '',
+    srt_template_en: typeof raw?.srt_template_en === 'string' ? raw.srt_template_en : '',
+    community_poll_en: normalizedPoll,
     hook_ideas: Array.isArray(raw?.hook_ideas) ? raw.hook_ideas : [],
     originality_note: typeof raw?.originality_note === 'string' ? raw.originality_note : '',
   };
@@ -445,7 +485,13 @@ export const aiContentService = {
     lines.push('6. LƯU Ý TÍNH NGUYÊN BẢN (ORIGINALITY):');
     lines.push(analysis.originality_note);
 
-    if (analysis.seo_description_en || analysis.seo_tags_en || analysis.intro_script_en) {
+    if (
+      analysis.seo_description_en ||
+      analysis.seo_tags_en ||
+      analysis.intro_script_en ||
+      analysis.srt_template_en ||
+      analysis.community_poll_en
+    ) {
       lines.push('');
       lines.push('7. GÓI YOUTUBE STUDIO & KỊCH BẢN MỞ ĐẦU (EN):');
       if (analysis.seo_description_en) {
@@ -459,6 +505,14 @@ export const aiContentService = {
       if (analysis.intro_script_en) {
         lines.push('• Kịch bản mở đầu (Intro Script EN):');
         lines.push(analysis.intro_script_en);
+      }
+      if (analysis.community_poll_en?.question) {
+        lines.push('• Community Poll (EN):');
+        lines.push(formatCommunityPollText(analysis.community_poll_en));
+      }
+      if (analysis.srt_template_en) {
+        lines.push('• Khung phụ đề .SRT (EN):');
+        lines.push(analysis.srt_template_en);
       }
     }
 
@@ -513,6 +567,18 @@ export const aiContentService = {
     if (analysis.intro_script_en) {
       lines.push('[5] KICH BAN MO DAU (INTRO SCRIPT EN):');
       lines.push(analysis.intro_script_en);
+      lines.push('');
+    }
+
+    if (analysis.community_poll_en?.question) {
+      lines.push('[5B] COMMUNITY POLL (EN):');
+      lines.push(formatCommunityPollText(analysis.community_poll_en));
+      lines.push('');
+    }
+
+    if (analysis.srt_template_en) {
+      lines.push('[5C] KHUNG PHU DE .SRT (EN):');
+      lines.push(analysis.srt_template_en);
       lines.push('');
     }
 

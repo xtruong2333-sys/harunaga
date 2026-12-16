@@ -13,6 +13,11 @@ export interface EnglishThumbnailConcept {
   image_prompt_en: string;
 }
 
+export interface CommunityPollEn {
+  question: string;
+  options: string[];
+}
+
 export interface AiContentAnalysis {
   summary: string;
   content_angle: string;
@@ -24,6 +29,8 @@ export interface AiContentAnalysis {
   seo_description_en?: string;
   seo_tags_en?: string;
   intro_script_en?: string;
+  srt_template_en?: string;
+  community_poll_en?: CommunityPollEn | null;
   hook_ideas: string[];
   originality_note: string;
 }

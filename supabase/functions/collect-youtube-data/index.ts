@@ -8,9 +8,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 interface CollectRequest {
   accessKey: string;
   triggerSource?: 'manual' | 'schedule';
-  action?: 'collect' | 'test_discord' | 'sync_published';
+  action?: 'collect' | 'test_discord' | 'sync_published' | 'weekly_digest';
   videoId?: string;
   itemId?: string;
+  force?: boolean;
 }
 
 const corsHeaders = {
@@ -308,6 +309,259 @@ async function syncPublishedProductionMetrics(
   return { syncedCount: updatedItems.length, items: updatedItems };
 }
 
+function decodeBasicHtmlEntities(raw: string | null | undefined): string {
+  if (!raw || typeof raw !== "string") return "";
+  return raw
+    .replace(/&amp;/gi, "&")
+    .replace(/&#39;|&#x27;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&nbsp;/gi, " ");
+}
+
+function getVietnamClockParts(now = new Date()): { dateStr: string; weekday: string; hour: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+
+  const map: Record<string, string> = {};
+  for (const p of parts) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  }
+
+  return {
+    dateStr: `${map.year}-${map.month}-${map.day}`,
+    weekday: map.weekday || "",
+    hour: Number(map.hour ?? -1),
+  };
+}
+
+/**
+ * Gửi Bản tin Tổng kết Tuần lên Discord vào 20:00 tối Chủ Nhật (giờ Việt Nam)
+ * Kiểm tra bảng weekly_digest_logs theo digest_date (Asia/Ho_Chi_Minh) để tránh gửi trùng trong ngày.
+ */
+async function maybeSendWeeklyDiscordDigest(
+  supabase: any,
+  options: { force?: boolean } = {}
+): Promise<{ sent: boolean; skippedReason?: string; digestDate: string; messageId?: string | null; error?: string }> {
+  const { force = false } = options;
+  const now = new Date();
+  const vn = getVietnamClockParts(now);
+
+  if (!force) {
+    if (vn.weekday !== "Sun" || vn.hour < 20) {
+      return {
+        sent: false,
+        skippedReason: `Chưa đến khung giờ gửi tổng kết tuần (${vn.weekday} ${vn.hour}h VN)`,
+        digestDate: vn.dateStr,
+      };
+    }
+  }
+
+  const { data: existingLog } = await supabase
+    .from("weekly_digest_logs")
+    .select("digest_date, status, discord_message_id")
+    .eq("digest_date", vn.dateStr)
+    .maybeSingle();
+
+  if (existingLog && !force) {
+    return {
+      sent: false,
+      skippedReason: `Đã gửi bản tin tổng kết tuần cho ngày ${vn.dateStr}`,
+      digestDate: vn.dateStr,
+      messageId: existingLog.discord_message_id || null,
+    };
+  }
+
+  const discordWebhookUrl = Deno.env.get("DISCORD_WEBHOOK_URL");
+  if (!discordWebhookUrl || !discordWebhookUrl.trim()) {
+    return {
+      sent: false,
+      skippedReason: "Chưa cấu hình DISCORD_WEBHOOK_URL",
+      digestDate: vn.dateStr,
+    };
+  }
+
+  const sevenDaysAgoIso = new Date(now.getTime() - 7 * 24 * 3600 * 1000).toISOString();
+
+  // 1. Lấy các video trong 7 ngày gần nhất hoặc được quét gần đây để xếp hạng Top 3 vượt ngưỡng
+  const { data: recentVideos } = await supabase
+    .from("videos")
+    .select(`
+      id,
+      youtube_video_id,
+      title,
+      url,
+      thumbnail_url,
+      published_at,
+      latest_view_count,
+      latest_measured_vph,
+      channels:channel_id (
+        name,
+        alert_vph_threshold
+      )
+    `)
+    .gte("published_at", sevenDaysAgoIso)
+    .not("latest_measured_vph", "is", null)
+    .order("latest_measured_vph", { ascending: false })
+    .limit(300);
+
+  const rankedCompetitors = (recentVideos || [])
+    .map((v: any) => {
+      const ch = Array.isArray(v.channels) ? v.channels[0] : v.channels;
+      const threshold = Number(ch?.alert_vph_threshold) || 0;
+      const vph = Number(v.latest_measured_vph) || 0;
+      const percent = threshold > 0 ? Math.round((vph / threshold) * 100) : 0;
+      return {
+        id: v.id,
+        youtubeVideoId: v.youtube_video_id,
+        title: decodeBasicHtmlEntities(v.title) || "Video đối thủ",
+        channelName: decodeBasicHtmlEntities(ch?.name) || "Kênh đối thủ",
+        url: v.url || (v.youtube_video_id ? `https://www.youtube.com/watch?v=${v.youtube_video_id}` : "https://batbaidoithu.click/san-video"),
+        thumbnailUrl: v.thumbnail_url || null,
+        views: Number(v.latest_view_count) || 0,
+        vph,
+        threshold,
+        percent,
+      };
+    })
+    .filter((v: any) => v.threshold > 0 && v.vph >= v.threshold)
+    .sort((a: any, b: any) => (b.percent !== a.percent ? b.percent - a.percent : b.vph - a.vph))
+    .slice(0, 3);
+
+  // 2. Lấy tình hình sản xuất & video của bạn trong bảng production_items
+  const { data: prodItems } = await supabase
+    .from("production_items")
+    .select(`
+      id,
+      status,
+      working_title,
+      published_url,
+      published_youtube_id,
+      published_title,
+      published_views,
+      published_vph,
+      published_synced_at,
+      updated_at,
+      videos:source_video_id (
+        latest_view_count,
+        latest_measured_vph
+      )
+    `)
+    .neq("status", "archived")
+    .order("updated_at", { ascending: false })
+    .limit(200);
+
+  const activeProd = (prodItems || []).filter((i: any) => i.status !== "published");
+  const publishedProd = (prodItems || [])
+    .filter((i: any) => i.status === "published" || Boolean(i.published_youtube_id))
+    .sort((a: any, b: any) => (Number(b.published_views) || 0) - (Number(a.published_views) || 0));
+
+  const totalYourViews = publishedProd.reduce((sum: number, i: any) => sum + (Number(i.published_views) || 0), 0);
+
+  const medals = ["🥇", "🥈", "🥉"];
+  const topCompetitorText = rankedCompetitors.length > 0
+    ? rankedCompetitors
+        .map((v: any, idx: number) => {
+          const shortTitle = v.title.length > 68 ? `${v.title.slice(0, 65)}...` : v.title;
+          const aiLink = `https://batbaidoithu.click/san-video?video=${v.id}&ai=1`;
+          return `${medals[idx]} **[${shortTitle}](${v.url})**\n` +
+            `└ ${v.channelName} • **+${formatViNumber(v.percent)}%** (${formatViNumber(v.vph)} VPH) • ${formatViNumber(v.views)} views • [🤖 Xem AI](${aiLink})`;
+        })
+        .join("\n\n")
+    : "Tuần này chưa có video đối thủ mới nào vượt ngưỡng kênh.";
+
+  const trackedPublished = publishedProd.slice(0, 5);
+  const yourVideosText = trackedPublished.length > 0
+    ? trackedPublished
+        .map((item: any) => {
+          const rawName = decodeBasicHtmlEntities(item.published_title || item.working_title) || "Video của bạn";
+          const shortName = rawName.length > 56 ? `${rawName.slice(0, 53)}...` : rawName;
+          const link = item.published_url || (item.published_youtube_id ? `https://www.youtube.com/watch?v=${item.published_youtube_id}` : null);
+          const titlePart = link ? `[${shortName}](${link})` : shortName;
+          const viewsTxt = item.published_views !== null && item.published_views !== undefined ? `${formatViNumber(Number(item.published_views))} views` : "Chưa đồng bộ";
+          const vphTxt = item.published_vph !== null && item.published_vph !== undefined ? `${formatViNumber(Number(item.published_vph))} VPH` : "—";
+          return `• **${titlePart}** — **${viewsTxt}** • **${vphTxt}**`;
+        })
+        .join("\n")
+    : "Chưa có video nào gắn link YouTube trong cột Đã xuất bản.";
+
+  const summaryHeader =
+    `📊 **Tổng quan tuần (${vn.dateStr})**\n` +
+    `• Video đối thủ vượt ngưỡng tuần: **${formatViNumber(rankedCompetitors.length > 0 ? (recentVideos || []).filter((v: any) => { const ch = Array.isArray(v.channels) ? v.channels[0] : v.channels; const thr = Number(ch?.alert_vph_threshold) || 0; return thr > 0 && (Number(v.latest_measured_vph) || 0) >= thr; }).length : 0)}**\n` +
+    `• Kèo đang sản xuất: **${formatViNumber(activeProd.length)}**  |  Đã xuất bản: **${formatViNumber(publishedProd.length)}**  |  Tổng view kênh bạn: **${formatViNumber(totalYourViews)}**`;
+
+  const embedPayload: Record<string, unknown> = {
+    embeds: [
+      {
+        author: {
+          name: "📅 BẢN TIN TỔNG KẾT TUẦN • 20:00 CHỦ NHẬT",
+        },
+        title: "Radar Đối Thủ & Hiệu Quả Sản Xuất Tuần Qua",
+        url: "https://batbaidoithu.click/san-video",
+        description: `${summaryHeader}\n\n🔗 **[Mở Săn Video](https://batbaidoithu.click/san-video)**  •  📋 **[Bảng Sản Xuất](https://batbaidoithu.click/tien-do-san-xuat)**`,
+        color: 0x8B5CF6,
+        fields: [
+          {
+            name: "🏆 Top 3 Video Đối Thủ Vượt Ngưỡng Cao Nhất Tuần",
+            value: topCompetitorText.slice(0, 1020),
+            inline: false,
+          },
+          {
+            name: "🎬 Tình Hình Video Của Bạn (Đã Xuất Bản)",
+            value: yourVideosText.slice(0, 1020),
+            inline: false,
+          },
+        ],
+        footer: {
+          text: `Bắt Bài Đối Thủ • Weekly Digest (${vn.dateStr})`,
+        },
+        timestamp: now.toISOString(),
+      },
+    ],
+  };
+
+  const sendRes = await postDiscordWebhook(discordWebhookUrl, embedPayload);
+  if (!sendRes.ok) {
+    return {
+      sent: false,
+      digestDate: vn.dateStr,
+      error: sendRes.error,
+    };
+  }
+
+  await supabase
+    .from("weekly_digest_logs")
+    .upsert(
+      {
+        digest_date: vn.dateStr,
+        sent_at: now.toISOString(),
+        discord_message_id: sendRes.messageId,
+        status: "sent",
+        summary: {
+          top_competitors: rankedCompetitors.length,
+          active_production: activeProd.length,
+          published_count: publishedProd.length,
+          total_your_views: totalYourViews,
+        },
+      },
+      { onConflict: "digest_date" }
+    );
+
+  return {
+    sent: true,
+    digestDate: vn.dateStr,
+    messageId: sendRes.messageId,
+  };
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -477,6 +731,21 @@ serve(async (req: Request) => {
           items: syncResult.items,
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Chế độ gửi hoặc kiểm tra Bản tin tổng kết tuần Discord (Chủ Nhật 20:00 VN)
+    if (body.action === "weekly_digest") {
+      const digestRes = await maybeSendWeeklyDiscordDigest(supabase, { force: Boolean(body.force) });
+      return new Response(
+        JSON.stringify({
+          success: digestRes.error ? false : true,
+          ...digestRes,
+        }),
+        {
+          status: digestRes.error ? 502 : 200,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        }
       );
     }
 
@@ -1119,6 +1388,13 @@ serve(async (req: Request) => {
         await syncPublishedProductionMetrics(supabase, youtubeApiKey);
       } catch (syncPubErr: any) {
         console.error("Lỗi đồng bộ chỉ số video đã xuất bản:", syncPubErr);
+      }
+
+      // 13. Bản tin tổng kết tuần Discord vào 20:00 tối Chủ Nhật giờ Việt Nam (tránh gửi trùng trong ngày)
+      try {
+        await maybeSendWeeklyDiscordDigest(supabase);
+      } catch (weeklyErr: any) {
+        console.error("Lỗi gửi bản tin tổng kết tuần Discord:", weeklyErr);
       }
 
       finalStatus = channelsFailed === 0 ? "success" : channelsSuccess > 0 ? "partial" : "failed";

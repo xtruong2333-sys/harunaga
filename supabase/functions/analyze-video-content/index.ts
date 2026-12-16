@@ -31,6 +31,11 @@ interface EnglishThumbnailConcept {
   image_prompt_en: string;
 }
 
+interface CommunityPollEn {
+  question: string;
+  options: string[];
+}
+
 interface AiAnalysisResult {
   summary: string;
   content_angle: string;
@@ -42,8 +47,17 @@ interface AiAnalysisResult {
   seo_description_en: string;
   seo_tags_en: string;
   intro_script_en: string;
+  srt_template_en: string;
+  community_poll_en: CommunityPollEn;
   hook_ideas: string[];
   originality_note: string;
+}
+
+function normalizeSrtTemplate(raw: string): string {
+  return String(raw || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
 }
 
 function clampTagsUnderLimit(rawTags: string, maxLen = 480): string {
@@ -222,6 +236,10 @@ BẮT BUỘC TRẢ VỀ ĐÚNG CẤU TRÚC JSON SCHEMA:
 - seo_description_en: mô tả YouTube tiếng Anh chuẩn SEO gồm: (1) 2 dòng mở đầu cực cuốn chứa từ khóa chính để hút CTR, (2) 1 đoạn tóm tắt ngắn gọn giá trị video, và (3) cuối cùng là 3-5 hashtags tiếng Anh (ví dụ: #DIY #PlumbingTips #HomeRepair)
 - seo_tags_en: chuỗi từ khóa tiếng Anh phân cách bằng dấu phẩy (ví dụ: "keyword 1, keyword 2, ..."), BẮT BUỘC tổng độ dài dưới 480 ký tự để dán vừa khít ô Tags 500 ký tự của YouTube Studio
 - intro_script_en: đoạn kịch bản mở đầu tiếng Anh ngắn gọn, nói tự nhiên theo cấu trúc: lời chào mở đầu tự nhiên -> nêu nhanh vấn đề/lợi ích chính -> lời kêu gọi người xem bấm Like và Subscribe kênh
+- srt_template_en: khung phụ đề chuẩn định dạng file .SRT tiếng Anh (đánh số 1, 2, 3...; dòng thời gian chuẩn HH:MM:SS,mmm --> HH:MM:SS,mmm như 00:00:01,000 --> 00:00:04,500; mỗi block cách nhau đúng 1 dòng trống). Gồm 6-8 block mở đầu và sườn hướng dẫn thao tác DIY ngắn gọn dễ hiểu: (1) lời chào thân thiện, (2) câu nhắc bấm Like, Subscribe & xem hết video để không bỏ lỡ mẹo quan trọng, (3) 4-6 câu dẫn theo từng bước thao tác thực tế của chủ đề video (ngắn, rõ, dễ đọc)
+- community_poll_en: một khảo sát ngắn bằng tiếng Anh để đăng tab Community của kênh nhằm kéo tương tác:
+  + question: câu hỏi khảo sát tiếng Anh súc tích, gợi tranh luận hoặc kinh nghiệm thực tế liên quan chủ đề video
+  + options: mảng 3 hoặc 4 lựa chọn ngắn gọn bằng tiếng Anh
 - hook_ideas: đúng 3 câu mở đầu (0-5 giây đầu) bằng tiếng Việt
 - originality_note: lời khuyên sáng tạo độc bản bằng tiếng Việt`;
 
@@ -252,6 +270,8 @@ Tăng trưởng snapshot: ${viewDeltaText}
           "seo_description_en",
           "seo_tags_en",
           "intro_script_en",
+          "srt_template_en",
+          "community_poll_en",
           "hook_ideas",
           "originality_note",
         ],
@@ -329,6 +349,29 @@ Tăng trưởng snapshot: ${viewDeltaText}
           intro_script_en: {
             type: "string",
             description: "Concise natural English YouTube intro script: natural opening greeting -> core problem/benefit hook -> clear Like and Subscribe call to action",
+          },
+          srt_template_en: {
+            type: "string",
+            description: "Valid English .SRT subtitle template with 6-8 blocks using exact SRT timestamps (e.g. 1\\n00:00:01,000 --> 00:00:04,500\\n...) covering friendly greeting, Like/Subscribe/watch-until-end reminder, and concise step-by-step DIY action cues",
+          },
+          community_poll_en: {
+            type: "object",
+            required: ["question", "options"],
+            additionalProperties: false,
+            properties: {
+              question: {
+                type: "string",
+                description: "Engaging English Community tab poll question tied to the video topic",
+              },
+              options: {
+                type: "array",
+                minItems: 3,
+                maxItems: 4,
+                items: { type: "string" },
+                description: "3 or 4 short English poll answer choices",
+              },
+            },
+            description: "English YouTube Community Poll to boost engagement",
           },
           hook_ideas: {
             type: "array",
@@ -493,16 +536,24 @@ Tăng trưởng snapshot: ${viewDeltaText}
     const enTitlesValid = Array.isArray(parsed.english_titles) && parsed.english_titles.length === 5;
     const enThumbsValid = Array.isArray(parsed.english_thumbnail_concepts) && parsed.english_thumbnail_concepts.length === 3;
     const hooksValid = Array.isArray(parsed.hook_ideas) && parsed.hook_ideas.length === 3;
+    const pollOptionsValid =
+      parsed.community_poll_en &&
+      typeof parsed.community_poll_en.question === "string" &&
+      parsed.community_poll_en.question.trim().length > 0 &&
+      Array.isArray(parsed.community_poll_en.options) &&
+      parsed.community_poll_en.options.length >= 3 &&
+      parsed.community_poll_en.options.length <= 4;
     const stringsValid = Boolean(
       parsed.summary &&
       parsed.content_angle &&
       parsed.originality_note &&
       parsed.seo_description_en &&
       parsed.seo_tags_en &&
-      parsed.intro_script_en
+      parsed.intro_script_en &&
+      parsed.srt_template_en
     );
 
-    if (!reasonsValid || !titlesValid || !thumbsValid || !enTitlesValid || !enThumbsValid || !hooksValid || !stringsValid) {
+    if (!reasonsValid || !titlesValid || !thumbsValid || !enTitlesValid || !enThumbsValid || !hooksValid || !pollOptionsValid || !stringsValid) {
       return new Response(
         JSON.stringify({
           success: false,
@@ -531,6 +582,11 @@ Tăng trưởng snapshot: ${viewDeltaText}
       seo_description_en: String(parsed.seo_description_en).trim(),
       seo_tags_en: clampTagsUnderLimit(String(parsed.seo_tags_en), 480),
       intro_script_en: String(parsed.intro_script_en).trim(),
+      srt_template_en: normalizeSrtTemplate(String(parsed.srt_template_en)),
+      community_poll_en: {
+        question: String(parsed.community_poll_en.question).trim(),
+        options: parsed.community_poll_en.options.map((o: any) => String(o).trim()).filter(Boolean).slice(0, 4),
+      },
       hook_ideas: parsed.hook_ideas.map((s: any) => String(s)),
       originality_note: String(parsed.originality_note),
     };

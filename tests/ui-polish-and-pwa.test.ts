@@ -10,15 +10,24 @@ import {
   saveHiddenVideoIds,
   toggleHiddenVideoId,
   clearHiddenVideoIds,
+  syncHiddenVideoAction,
 } from '@/utils/hidden-videos';
+import {
+  buildSrtFilename,
+  formatCommunityPollText,
+  normalizeAiContentAnalysis,
+  aiContentService,
+} from '@/services/ai-content-service';
 import VideoDetailDrawer from '@/components/videos/VideoDetailDrawer.vue';
 import { videoService } from '@/services/video-service';
-import { aiContentService } from '@/services/ai-content-service';
 import { productionService } from '@/services/production-service';
+import { AccessKeyRequiredError, setStoredAccessKey } from '@/services/channel-service';
 
-describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
+describe('UI Polish, Hidden Videos, Esc Shortcut, SRT, Community Poll & PWA', () => {
   beforeEach(() => {
-    window.localStorage.clear();
+    if (typeof window !== 'undefined' && window.localStorage && typeof window.localStorage.clear === 'function') {
+      window.localStorage.clear();
+    }
   });
 
   afterEach(() => {
@@ -49,7 +58,7 @@ describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
     });
   });
 
-  describe('2. Hidden / Ignored videos persistence', () => {
+  describe('2. Hidden / Ignored videos persistence & AccessKey gating', () => {
     it('saves, toggles, reloads, and clears hidden video IDs in localStorage', () => {
       expect(loadHiddenVideoIds().size).toBe(0);
 
@@ -64,6 +73,7 @@ describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
       const step3 = toggleHiddenVideoId(step2.next, 'vid-1');
       expect(step3.isHidden).toBe(false);
       expect(step3.next.has('vid-1')).toBe(false);
+      expect(step3.next.has('vid-2')).toBe(true);
       expect(loadHiddenVideoIds().has('vid-2')).toBe(true);
 
       const cleared = clearHiddenVideoIds();
@@ -77,10 +87,52 @@ describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
       saveHiddenVideoIds(new Set(['vid-ok']));
       expect(Array.from(loadHiddenVideoIds())).toEqual(['vid-ok']);
     });
+
+    it('handles syncing hidden state cleanly when unconfigured or without access key', async () => {
+      try {
+        await syncHiddenVideoAction('hide', '00000000-0000-0000-0000-000000000001');
+      } catch (err) {
+        expect(err).toBeInstanceOf(AccessKeyRequiredError);
+      }
+      setStoredAccessKey('demo-key');
+    });
   });
 
-  describe('3. VideoDetailDrawer Esc shortcut & decoded title/channel', () => {
-    it('closes modal when Escape is pressed and decodes HTML entities in title & channel', async () => {
+  describe('3. AI SRT Template & Community Poll helpers + VideoDetailDrawer UI', () => {
+    it('builds safe .srt filenames and formats Community Poll cleanly', () => {
+      expect(buildSrtFilename('Mẹo Sửa Ống Nước & Vòi Sen!')).toBe('meo-sua-ong-nuoc-voi-sen.srt');
+      expect(buildSrtFilename('')).toBe('subtitles.srt');
+
+      const pollText = formatCommunityPollText({
+        question: 'Which tool saves you the most time in workshop repairs?',
+        options: ['Cordless impact', 'Laser level', 'Pipe wrench'],
+      });
+      expect(pollText).toContain('Poll: Which tool saves you the most time in workshop repairs?');
+      expect(pollText).toContain('1. Cordless impact');
+      expect(pollText).toContain('3. Pipe wrench');
+    });
+
+    it('normalizes srt_template_en and community_poll_en safely for old and new records', () => {
+      const legacy = normalizeAiContentAnalysis({ summary: 'Test' });
+      expect(legacy.srt_template_en).toBe('');
+      expect(legacy.community_poll_en).toBeNull();
+
+      const modern = normalizeAiContentAnalysis({
+        summary: 'Test',
+        srt_template_en: '1\n00:00:01,000 --> 00:00:04,000\nWelcome back!',
+        community_poll_en: {
+          question: '  Favorite tip? ',
+          options: [' Tip A ', '', 'Tip B', 'Tip C', 'Tip D', 'Tip E'],
+        },
+      });
+      expect(modern.srt_template_en).toContain('00:00:01,000 --> 00:00:04,000');
+      expect(modern.community_poll_en).toEqual({
+        question: 'Favorite tip?',
+        options: ['Tip A', 'Tip B', 'Tip C', 'Tip D'],
+      });
+    });
+
+    it('closes modal when Escape is pressed, decodes HTML entities, and renders SRT + Poll blocks', async () => {
       vi.spyOn(videoService, 'fetchVideoDetail').mockResolvedValue({
         id: 'vid-esc-1',
         youtubeVideoId: 'abc123xyz99',
@@ -110,13 +162,35 @@ describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
         updatedAt: new Date().toISOString(),
       });
       vi.spyOn(aiContentService, 'getCachedAiAnalysisFromLocalStorage').mockReturnValue(null);
-      vi.spyOn(aiContentService, 'fetchSavedVideoAnalysis').mockResolvedValue(null);
+      vi.spyOn(aiContentService, 'fetchSavedVideoAnalysis').mockResolvedValue({
+        video_id: 'vid-esc-1',
+        model_name: 'openai/gpt-oss-120b',
+        updated_at: new Date().toISOString(),
+        analysis_data: {
+          summary: 'Tóm tắt video DIY',
+          content_angle: 'Thử thách sửa đồ',
+          why_it_may_attract_attention: ['Lý do 1', 'Lý do 2', 'Lý do 3'],
+          title_ideas: ['T1', 'T2', 'T3', 'T4', 'T5'],
+          thumbnail_concepts: [{ concept: 'C1', visual_focus: 'V1', text_overlay: 'O1' }],
+          english_titles: ['How to Fix Leaks in 60s'],
+          seo_description_en: 'Fix leaks fast.\nNo plumber needed.\n#DIY',
+          seo_tags_en: 'diy plumbing, fix leak, home repair',
+          intro_script_en: 'Hey everyone, welcome back! Hit Like and Subscribe!',
+          srt_template_en: '1\n00:00:01,000 --> 00:00:04,500\nHey everyone, hit Like and Subscribe!',
+          community_poll_en: {
+            question: 'Which leak fix works best for you?',
+            options: ['PTFE tape', 'Silicone seal', 'Pipe clamp'],
+          },
+          hook_ideas: ['Hook 1', 'Hook 2', 'Hook 3'],
+          originality_note: 'Tự quay quy trình thật.',
+        },
+      });
       vi.spyOn(productionService, 'checkVideoInProduction').mockResolvedValue(null);
 
       const wrapper = mount(VideoDetailDrawer, {
         props: {
           videoId: 'vid-esc-1',
-          initialTab: 'vph',
+          initialTab: 'ai',
         },
         global: {
           stubs: {
@@ -130,6 +204,10 @@ describe('UI Polish, Hidden Videos, Esc Shortcut & PWA', () => {
 
       expect(wrapper.find('#em-video-modal-title').text()).toBe("Build & Craft 'Mini' Studio");
       expect(wrapper.find('.em-drawer__channel').text()).toBe('hack & Craft');
+      expect(wrapper.text()).toContain('Tải .SRT');
+      expect(wrapper.text()).toContain('00:00:01,000 --> 00:00:04,500');
+      expect(wrapper.text()).toContain('Community Poll (EN)');
+      expect(wrapper.text()).toContain('Which leak fix works best for you?');
 
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
       await flushPromises();
