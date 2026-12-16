@@ -5,6 +5,7 @@
 // đi qua Edge Function 'manage-production-items' với APP_WRITE_ACCESS_KEY.
 
 import { getSupabase, isSupabaseConfigured, parseEdgeFunctionError } from './supabase';
+import { decodeHtmlEntities, decodeOptionalHtmlEntities } from '@/utils/html-entities';
 import {
   getStoredAccessKey,
   setStoredAccessKey,
@@ -122,7 +123,7 @@ function mapDbRowToItem(row: any): ProductionItem {
   return {
     id: row.id,
     sourceVideoId: row.source_video_id,
-    workingTitle: row.working_title,
+    workingTitle: decodeHtmlEntities(row.working_title),
     notes: row.notes,
     status: row.status as ProductionStatus,
     priority: row.priority as ProductionPriority,
@@ -131,7 +132,7 @@ function mapDbRowToItem(row: any): ProductionItem {
     publishedUrl: row.published_url,
     publishedAt: row.published_at,
     publishedYoutubeId: row.published_youtube_id ?? null,
-    publishedTitle: row.published_title ?? null,
+    publishedTitle: decodeOptionalHtmlEntities(row.published_title),
     publishedViews:
       row.published_views !== null && row.published_views !== undefined
         ? Number(row.published_views)
@@ -144,7 +145,7 @@ function mapDbRowToItem(row: any): ProductionItem {
     sourceVideo: video
       ? {
           id: video.id,
-          title: video.title || 'Video đối thủ',
+          title: decodeHtmlEntities(video.title) || 'Video đối thủ',
           url: normalizeSourceVideoUrl(video.url, validYtId),
           youtubeVideoId: validYtId,
           thumbnailUrl: deriveProductionThumbnailUrl(video.thumbnail_url, validYtId),
@@ -156,7 +157,7 @@ function mapDbRowToItem(row: any): ProductionItem {
             video.latest_measured_vph !== null && video.latest_measured_vph !== undefined
               ? Number(video.latest_measured_vph)
               : null,
-          channelName: channel?.name || 'Kênh đối thủ',
+          channelName: decodeHtmlEntities(channel?.name) || 'Kênh đối thủ',
           channelHandle: channel?.handle || null,
           channelAvatarUrl: channel?.avatar_url || null,
         }

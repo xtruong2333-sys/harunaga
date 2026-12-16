@@ -8,6 +8,8 @@
         @pointerup="onBackdropPointerUp"
       >
         <section
+          ref="modalRef"
+          tabindex="-1"
           class="em-drawer em-modal"
           role="dialog"
           aria-modal="true"
@@ -45,16 +47,19 @@
                   </span>
                 </div>
                 <h1 id="em-video-modal-title" class="em-drawer__title font-display">
-                  {{ detail?.title || previewVideo?.title || 'Đang tải video...' }}
+                  {{ modalTitle }}
                 </h1>
               </div>
 
               <button
                 type="button"
                 class="em-drawer__close"
-                aria-label="Đóng bảng chi tiết"
+                title="Đóng (Esc)"
+                aria-label="Đóng bảng chi tiết (Esc)"
+                aria-keyshortcuts="Escape"
                 @click="handleClose"
               >
+                <kbd class="em-esc-kbd" aria-hidden="true">ESC</kbd>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
                 </svg>
@@ -171,7 +176,7 @@
                       <img
                         v-if="resolvedThumbUrl"
                         :src="resolvedThumbUrl"
-                        :alt="detail.title"
+                        :alt="modalTitle"
                         class="em-drawer__thumb-img"
                       />
                       <div v-else class="em-drawer__thumb-fallback">Không có thumbnail</div>
@@ -824,13 +829,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import AccessKeyPromptModal from '@/components/ui/AccessKeyPromptModal.vue';
 import { useToast } from '@/composables/useToast';
 import { useWorkspaceBadges } from '@/composables/useWorkspaceBadges';
 import { videoService } from '@/services/video-service';
 import { aiContentService, deriveThumbnailUrl, getStoredAccessKey } from '@/services/ai-content-service';
 import { productionService, AccessKeyRequiredError } from '@/services/production-service';
+import { decodeHtmlEntities } from '@/utils/html-entities';
 import type { VideoDetail, VideoListItem } from '@/types/video';
 import type { AiContentAnalysis } from '@/types/ai-content';
 
@@ -861,7 +867,9 @@ const detailError = ref<string | null>(null);
 const chartRange = ref<ChartRange>('24h');
 const snapshotLimit = ref(30);
 const chartWrapRef = ref<HTMLElement | null>(null);
+const modalRef = ref<HTMLElement | null>(null);
 const hoverIdx = ref<number | null>(null);
+let previouslyFocusedEl: HTMLElement | null = null;
 
 const aiCache = ref<Record<string, AiContentAnalysis>>({});
 const aiMetaCache = ref<Record<string, { updatedAt: string; modelName: string }>>({});
@@ -905,7 +913,13 @@ const isInProduction = computed(() => {
 });
 
 const channelName = computed(() => {
-  return detail.value?.channel.name || props.previewVideo?.channel.name || 'Kênh đối thủ';
+  const raw = detail.value?.channel.name || props.previewVideo?.channel.name;
+  return raw ? decodeHtmlEntities(raw) : 'Kênh đối thủ';
+});
+
+const modalTitle = computed(() => {
+  const raw = detail.value?.title || props.previewVideo?.title;
+  return raw ? decodeHtmlEntities(raw) : 'Đang tải video...';
 });
 
 const youtubeUrl = computed(() => {
@@ -1250,7 +1264,7 @@ async function handlePushAiToProduction(explicitKey?: string) {
   try {
     const enTitle = analysis?.english_titles?.[0];
     const viTitle = analysis?.title_ideas?.[0];
-    const title = viTitle || enTitle || detail.value?.title || props.previewVideo?.title || 'Ý tưởng video mới';
+    const title = viTitle || enTitle || (detail.value?.title ? decodeHtmlEntities(detail.value.title) : '') || (props.previewVideo?.title ? decodeHtmlEntities(props.previewVideo.title) : '') || 'Ý tưởng video mới';
 
     let notes = '';
     if (analysis) {
@@ -1328,7 +1342,7 @@ async function copyFullAnalysis() {
   if (!currentAnalysis.value) return;
   const formatted = aiContentService.formatAnalysisToPlainText(
     currentAnalysis.value,
-    detail.value?.title || props.previewVideo?.title || '',
+    modalTitle.value,
     channelName.value
   );
   await copySnippet(formatted, 'Đã sao chép toàn bộ bản phân tích AI!');
@@ -1338,7 +1352,7 @@ async function copyStudioPackage() {
   if (!currentAnalysis.value) return;
   const formatted = aiContentService.formatStudioPackageToPlainText(
     currentAnalysis.value,
-    detail.value?.title || props.previewVideo?.title || '',
+    modalTitle.value,
     channelName.value
   );
   await copySnippet(formatted, 'Đã sao chép Trọn Gói YouTube Studio & Whisk (dán vào Notepad)!');
@@ -1362,15 +1376,21 @@ function handleClose() {
 }
 
 function handleEsc(e: KeyboardEvent) {
-  if (e.key === 'Escape' && isOpen.value && !showAccessKeyModal.value) {
-    handleClose();
-  }
+  if (e.key !== 'Escape' && e.key !== 'Esc') return;
+  if (e.isComposing || e.defaultPrevented) return;
+  if (!isOpen.value || showAccessKeyModal.value) return;
+  if (typeof document !== 'undefined' && document.querySelector('dialog[open]')) return;
+  e.preventDefault();
+  handleClose();
 }
 
 watch(
   () => props.videoId,
-  (newId) => {
+  async (newId, oldId) => {
     if (newId) {
+      if (!oldId && typeof document !== 'undefined') {
+        previouslyFocusedEl = document.activeElement as HTMLElement | null;
+      }
       detail.value = null;
       detailError.value = null;
       aiError.value = null;
@@ -1379,6 +1399,11 @@ watch(
       activeTab.value = props.initialTab || 'vph';
       loadDetail();
       loadSavedAiAnalysis(newId);
+      await nextTick();
+      modalRef.value?.focus({ preventScroll: true });
+    } else if (oldId && previouslyFocusedEl) {
+      previouslyFocusedEl.focus?.({ preventScroll: true });
+      previouslyFocusedEl = null;
     }
   },
   { immediate: true }
@@ -1479,6 +1504,7 @@ function getSnapRatio(vph: number | null): number | null {
   flex-direction: column;
   overflow: hidden;
   overscroll-behavior: contain;
+  outline: none;
 }
 
 /* Mobile (< 768px): Bottom Sheet near full-screen */
@@ -1630,7 +1656,10 @@ function getSnapRatio(vph: number | null): number | null {
 }
 
 .em-drawer__close {
-  padding: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
   border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
@@ -1640,10 +1669,35 @@ function getSnapRatio(vph: number | null): number | null {
   transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
+.em-esc-kbd {
+  display: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+@media (min-width: 768px) {
+  .em-esc-kbd {
+    display: inline-block;
+  }
+}
+
 .em-drawer__close:hover {
   background: var(--em-surface-elevated);
   border-color: var(--em-border);
   color: var(--em-text);
+}
+
+.em-drawer__close:hover .em-esc-kbd {
+  color: var(--em-text);
+  border-color: var(--em-border-strong);
 }
 
 .em-drawer__close svg {

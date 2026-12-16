@@ -28,6 +28,10 @@ function applyThemeToDom(theme: Theme): void {
     if (meta) {
       meta.setAttribute('content', theme);
     }
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta) {
+      themeColorMeta.setAttribute('content', theme === 'dark' ? '#09090B' : '#FAFAFA');
+    }
   }
 }
 

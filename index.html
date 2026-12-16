@@ -3,7 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23f43f5e'><path d='M13 10V3L4 14h7v7l9-11h-7z'/></svg>" />
+    <meta name="theme-color" content="#09090B" />
+    <meta name="application-name" content="Bắt Bài Đối Thủ" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Bắt Bài Đối Thủ" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Bắt Bài Đối Thủ — Radar Ý Tưởng YouTube</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,6 +37,8 @@
           root.classList.toggle('dark', theme === 'dark');
           var meta = document.querySelector('meta[name="color-scheme"]');
           if (meta) meta.setAttribute('content', theme);
+          var themeColor = document.querySelector('meta[name="theme-color"]');
+          if (themeColor) themeColor.setAttribute('content', theme === 'dark' ? '#09090B' : '#FAFAFA');
         } catch (e) {
           document.documentElement.setAttribute('data-theme', 'dark');
           document.documentElement.classList.add('dark');

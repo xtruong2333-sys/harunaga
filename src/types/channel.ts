@@ -1,4 +1,5 @@
 // TypeScript Definitions cho Bắt Bài Đối Thủ
+import { decodeHtmlEntities } from '@/utils/html-entities';
 
 export type ChannelStatus = 'active' | 'paused' | 'archived';
 
@@ -84,7 +85,7 @@ export function mapDbChannelToChannel(db: DbChannel): Channel {
   return {
     id: db.id,
     youtubeChannelId: db.youtube_channel_id,
-    name: db.name,
+    name: decodeHtmlEntities(db.name),
     handle: db.handle,
     url: db.url,
     avatarUrl: db.avatar_url,

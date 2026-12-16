@@ -17,6 +17,7 @@ import {
   VideoDetailChannelMeta,
 } from '@/types/video';
 import { fetchAllBatches } from './query-pagination';
+import { decodeHtmlEntities } from '@/utils/html-entities';
 
 function mapRawVideoRow(raw: any): VideoListItem {
   const channelData = raw.channels || {};
@@ -31,7 +32,7 @@ function mapRawVideoRow(raw: any): VideoListItem {
 
   const channelMeta: VideoChannelMeta = {
     id: channelData.id || raw.channel_id,
-    name: channelData.name || 'Kênh Chưa Rõ',
+    name: decodeHtmlEntities(channelData.name) || 'Kênh Chưa Rõ',
     handle: channelData.handle || null,
     avatarUrl: channelData.avatar_url || null,
     alertVphThreshold: channelThreshold,
@@ -89,7 +90,7 @@ function mapRawVideoRow(raw: any): VideoListItem {
     id: raw.id,
     youtubeVideoId: raw.youtube_video_id,
     channelId: raw.channel_id,
-    title: raw.title || 'Video Không Tiêu Đề',
+    title: decodeHtmlEntities(raw.title) || 'Video Không Tiêu Đề',
     url: raw.url || `https://www.youtube.com/watch?v=${raw.youtube_video_id}`,
     thumbnailUrl: raw.thumbnail_url || null,
     publishedAt: raw.published_at,
@@ -369,7 +370,7 @@ export const videoService = {
 
     const channelMeta: VideoDetailChannelMeta = {
       id: ch.id || videoData.channel_id,
-      name: ch.name || 'Kênh Chưa Rõ',
+      name: decodeHtmlEntities(ch.name) || 'Kênh Chưa Rõ',
       handle: ch.handle || null,
       avatarUrl: ch.avatar_url || null,
       alertVphThreshold: channelThreshold,
@@ -421,7 +422,7 @@ export const videoService = {
       id: videoData.id,
       youtubeVideoId: videoData.youtube_video_id,
       channelId: videoData.channel_id,
-      title: videoData.title || 'Video Không Tiêu Đề',
+      title: decodeHtmlEntities(videoData.title) || 'Video Không Tiêu Đề',
       url: videoData.url || `https://www.youtube.com/watch?v=${videoData.youtube_video_id}`,
       thumbnailUrl: videoData.thumbnail_url || null,
       publishedAt: videoData.published_at,

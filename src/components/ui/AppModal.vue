@@ -2,13 +2,27 @@
   <Teleport to="body">
     <Transition name="modal-fade">
       <div v-if="modelValue" class="modal-backdrop" :style="zIndex ? { zIndex } : {}" @click="handleBackdrop">
-        <div class="modal-container" :style="{ maxWidth: maxWidth || '520px' }" @click.stop>
+        <div
+          class="modal-container"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="title"
+          :style="{ maxWidth: maxWidth || '520px' }"
+          @click.stop
+        >
           <div class="modal-header">
             <div>
               <h3 class="modal-title">{{ title }}</h3>
               <p v-if="description" class="modal-description">{{ description }}</p>
             </div>
-            <button class="modal-close-btn" @click="close" aria-label="Đóng">
+            <button
+              type="button"
+              class="modal-close-btn"
+              title="Đóng (Esc)"
+              aria-label="Đóng"
+              aria-keyshortcuts="Escape"
+              @click="close"
+            >
               <AppIcon name="x" size="18" />
             </button>
           </div>
@@ -25,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue';
 import AppIcon from './AppIcon.vue';
 
 const props = withDefaults(
@@ -54,6 +69,23 @@ function handleBackdrop() {
     close();
   }
 }
+
+function handleKeydown(e: KeyboardEvent) {
+  if (!props.modelValue) return;
+  if ((e.key === 'Escape' || e.key === 'Esc') && !e.isComposing && !e.defaultPrevented) {
+    e.preventDefault();
+    e.stopPropagation();
+    close();
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown, true);
+});
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleKeydown, true);
+});
 </script>
 
 <style scoped>

@@ -16,3 +16,11 @@ app.use(createPinia());
 app.use(router);
 
 app.mount('#app');
+
+if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {
+      // Ignore SW registration errors in restricted contexts
+    });
+  });
+}

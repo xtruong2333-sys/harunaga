@@ -17,7 +17,7 @@
           </div>
           <div v-if="loading && allVideos.length === 0" class="sv-kpi-skel skeleton-shimmer"></div>
           <div v-else class="sv-kpi-value font-display tabular-nums sv-text-rose">
-            {{ formatExact(hotVideos.length) }}
+            {{ formatExact(allHotVideos.length) }}
           </div>
           <div class="sv-kpi-sub tabular-nums">
             {{ hot24hCount }} video vượt ngưỡng trong 24h qua
@@ -98,7 +98,7 @@
                 @click="setSubTab('newest')"
               >
                 <span>Mới Đăng</span>
-                <span class="sv-subtab-count tabular-nums">{{ allVideos.length }}</span>
+                <span class="sv-subtab-count tabular-nums">{{ baseVideos.length }}</span>
               </button>
             </div>
 
@@ -176,7 +176,7 @@
             <select v-model="selectedChannelId" class="sv-select" aria-label="Lọc theo kênh">
               <option value="all">Tất cả kênh ({{ channelOptions.length }})</option>
               <option v-for="ch in channelOptions" :key="ch.id" :value="ch.id">
-                {{ ch.name }}
+                {{ decodeHtmlEntities(ch.name) }}
               </option>
             </select>
 
@@ -250,6 +250,46 @@
             </button>
           </div>
         </div>
+
+        <!-- Secondary Visibility Strip: Result Summary + Toggle Hidden / Saved -->
+        <div class="sv-filter-meta-row">
+          <div class="sv-filter-meta-left tabular-nums">
+            <span>Hiển thị <b>{{ formatExact(filteredVideos.length) }}</b> video</span>
+            <span
+              v-if="!showHiddenAndSaved && hiddenOrSavedTotalCount > 0"
+              class="sv-filter-meta-hint"
+            >
+              · Đang ẩn {{ formatExact(hiddenOrSavedTotalCount) }} kèo đã bỏ qua / đã thêm Sản Xuất
+            </span>
+          </div>
+
+          <div class="sv-filter-meta-right">
+            <button
+              v-if="showHiddenAndSaved && hiddenVideoIds.size > 0"
+              type="button"
+              class="sv-unhide-all-btn"
+              @click="handleUnhideAll"
+            >
+              Bỏ ẩn tất cả ({{ hiddenVideoIds.size }})
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="showHiddenAndSaved"
+              class="sv-visibility-switch"
+              :class="{ 'is-on': showHiddenAndSaved }"
+              :title="`Đã ẩn: ${hiddenInLoadedCount} · Đã thêm Sản Xuất: ${savedInLoadedCount}`"
+              @click="showHiddenAndSaved = !showHiddenAndSaved"
+            >
+              <span class="sv-switch-track" aria-hidden="true">
+                <span class="sv-switch-thumb"></span>
+              </span>
+              <span class="sv-switch-label">Hiện đã ẩn / đã lưu</span>
+              <span class="sv-switch-count tabular-nums">{{ hiddenOrSavedTotalCount }}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- 3. Loading Skeleton -->
@@ -261,21 +301,71 @@
             <div class="sv-card-skel__line sv-card-skel__line--short skeleton-shimmer"></div>
           </div>
         </div>
+
+        <!-- Secondary Visibility Strip: Result Summary + Toggle Hidden / Saved -->
+        <div class="sv-filter-meta-row">
+          <div class="sv-filter-meta-left tabular-nums">
+            <span>Hiển thị <b>{{ formatExact(filteredVideos.length) }}</b> video</span>
+            <span
+              v-if="!showHiddenAndSaved && hiddenOrSavedTotalCount > 0"
+              class="sv-filter-meta-hint"
+            >
+              · Đang ẩn {{ formatExact(hiddenOrSavedTotalCount) }} kèo đã bỏ qua / đã thêm Sản Xuất
+            </span>
+          </div>
+
+          <div class="sv-filter-meta-right">
+            <button
+              v-if="showHiddenAndSaved && hiddenVideoIds.size > 0"
+              type="button"
+              class="sv-unhide-all-btn"
+              @click="handleUnhideAll"
+            >
+              Bỏ ẩn tất cả ({{ hiddenVideoIds.size }})
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="showHiddenAndSaved"
+              class="sv-visibility-switch"
+              :class="{ 'is-on': showHiddenAndSaved }"
+              :title="`Đã ẩn: ${hiddenInLoadedCount} · Đã thêm Sản Xuất: ${savedInLoadedCount}`"
+              @click="showHiddenAndSaved = !showHiddenAndSaved"
+            >
+              <span class="sv-switch-track" aria-hidden="true">
+                <span class="sv-switch-thumb"></span>
+              </span>
+              <span class="sv-switch-label">Hiện đã ẩn / đã lưu</span>
+              <span class="sv-switch-count tabular-nums">{{ hiddenOrSavedTotalCount }}</span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- 4. Empty State -->
       <section v-else-if="filteredVideos.length === 0" class="sv-empty-card">
         <div class="sv-empty-title">
-          {{ activeTab === 'potential' && hotVideos.length === 0
+          {{ activeTab === 'potential' && allHotVideos.length === 0
             ? 'Hiện chưa có video nào vượt ngưỡng VPH của kênh'
             : 'Không có video nào khớp bộ lọc hiện tại' }}
         </div>
         <div class="sv-empty-desc">
-          {{ activeTab === 'potential' && hotVideos.length === 0
+          {{ activeTab === 'potential' && allHotVideos.length === 0
             ? 'Bạn có thể chuyển sang tab Đang Tăng Tốc hoặc Mới Đăng để theo dõi các video đang lên view.'
-            : 'Thử mở rộng khoảng thời gian, đổi kênh hoặc xóa từ khóa tìm kiếm.' }}
+            : !showHiddenAndSaved && hiddenOrSavedTotalCount > 0
+              ? 'Một số video phù hợp có thể đã được ẩn hoặc đã thêm vào Tiến Độ Sản Xuất.'
+              : 'Thử mở rộng khoảng thời gian, đổi kênh hoặc xóa từ khóa tìm kiếm.' }}
         </div>
         <div class="sv-empty-actions">
+          <button
+            v-if="!showHiddenAndSaved && hiddenOrSavedTotalCount > 0"
+            type="button"
+            class="sv-btn sv-btn--primary"
+            @click="showHiddenAndSaved = true"
+          >
+            Hiện lại video đã ẩn / đã lưu ({{ hiddenOrSavedTotalCount }})
+          </button>
           <button
             v-if="activeTab === 'potential'"
             type="button"
@@ -301,6 +391,7 @@
           v-for="v in visibleVideos"
           :key="v.id"
           class="sv-card"
+          :class="{ 'is-hidden-card': hiddenVideoIds.has(v.id) }"
         >
           <div class="sv-card__thumb-wrap" @click="openDrawer(v, 'vph')">
             <img
@@ -344,6 +435,14 @@
               class="sv-alert-pill is-pending"
             >
               Chờ gửi
+            </div>
+
+            <div
+              v-if="hiddenVideoIds.has(v.id)"
+              class="sv-hidden-chip"
+              title="Video đã được đánh dấu ẩn / bỏ qua"
+            >
+              Đã ẩn
             </div>
 
             <div
@@ -394,18 +493,19 @@
               </div>
             </div>
 
-            <!-- 2 Quick Action Buttons -->
+            <!-- Quick Action Buttons -->
             <div class="sv-card__actions">
               <button
                 type="button"
                 class="sv-action-ai"
                 :class="{ 'is-analyzed': aiAnalyzedIds.has(v.id) }"
+                :title="aiAnalyzedIds.has(v.id) ? 'Xem bản phân tích AI đã lưu' : 'Phân tích video bằng Trợ Lý AI'"
                 @click="openDrawer(v, 'ai')"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
                 </svg>
-                <span>{{ aiAnalyzedIds.has(v.id) ? 'Xem phân tích AI' : 'Phân tích AI' }}</span>
+                <span>{{ aiAnalyzedIds.has(v.id) ? 'Xem AI' : 'Phân tích AI' }}</span>
               </button>
 
               <button
@@ -418,6 +518,23 @@
                 <template v-if="inProductionIds.has(v.id)">✓ Đã thêm</template>
                 <template v-else-if="addingProdId === v.id">Đang thêm...</template>
                 <template v-else>+ Sản xuất</template>
+              </button>
+
+              <button
+                type="button"
+                class="sv-action-hide"
+                :class="{ 'is-hidden': hiddenVideoIds.has(v.id) }"
+                :title="hiddenVideoIds.has(v.id) ? 'Bỏ ẩn / Hiện lại kèo này' : 'Ẩn / Bỏ qua kèo này'"
+                :aria-label="hiddenVideoIds.has(v.id) ? 'Bỏ ẩn video này' : 'Ẩn video này'"
+                @click="handleToggleHideVideo(v)"
+              >
+                <svg v-if="hiddenVideoIds.has(v.id)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                </svg>
               </button>
             </div>
           </div>
@@ -438,7 +555,11 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="v in visibleVideos" :key="v.id">
+              <tr
+                v-for="v in visibleVideos"
+                :key="v.id"
+                :class="{ 'is-hidden-row': hiddenVideoIds.has(v.id) }"
+              >
                 <td class="sv-table-video-cell">
                   <div class="sv-table-video-wrap" @click="openDrawer(v, 'vph')">
                     <div class="sv-table-thumb-box">
@@ -451,7 +572,10 @@
                       />
                     </div>
                     <div class="sv-table-video-meta">
-                      <div class="sv-table-video-title">{{ v.title }}</div>
+                      <div class="sv-table-video-title">
+                        <span v-if="hiddenVideoIds.has(v.id)" class="sv-table-hidden-tag">Đã ẩn</span>
+                        {{ v.title }}
+                      </div>
                       <div class="sv-table-video-sub">
                         {{ v.channel.name }} • {{ formatRelativeAge(v.publishedAt) }}
                       </div>
@@ -480,9 +604,10 @@
                   <button
                     type="button"
                     class="sv-tbtn sv-tbtn--ai"
+                    :title="aiAnalyzedIds.has(v.id) ? 'Xem bản phân tích AI đã lưu' : 'Phân tích video bằng Trợ Lý AI'"
                     @click="openDrawer(v, 'ai')"
                   >
-                    Phân tích AI
+                    {{ aiAnalyzedIds.has(v.id) ? 'Xem AI' : 'Phân tích AI' }}
                   </button>
                   <button
                     type="button"
@@ -492,6 +617,16 @@
                     @click="handleQuickAddToProduction(v)"
                   >
                     {{ inProductionIds.has(v.id) ? '✓ Đã thêm' : '+ Sản xuất' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="sv-tbtn sv-tbtn--hide"
+                    :class="{ 'is-hidden': hiddenVideoIds.has(v.id) }"
+                    :title="hiddenVideoIds.has(v.id) ? 'Bỏ ẩn video này' : 'Ẩn / Bỏ qua kèo này'"
+                    :aria-label="hiddenVideoIds.has(v.id) ? 'Bỏ ẩn video này' : 'Ẩn video này'"
+                    @click="handleToggleHideVideo(v)"
+                  >
+                    {{ hiddenVideoIds.has(v.id) ? 'Hiện lại' : 'Ẩn' }}
                   </button>
                 </td>
               </tr>
@@ -564,6 +699,12 @@ import { videoService } from '@/services/video-service';
 import { aiContentService, deriveThumbnailUrl } from '@/services/ai-content-service';
 import { productionService, AccessKeyRequiredError } from '@/services/production-service';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase';
+import { decodeHtmlEntities } from '@/utils/html-entities';
+import {
+  loadHiddenVideoIds,
+  toggleHiddenVideoId,
+  clearHiddenVideoIds,
+} from '@/utils/hidden-videos';
 import type { VideoListItem } from '@/types/video';
 
 type SubTabKey = 'potential' | 'velocity' | 'newest';
@@ -596,8 +737,19 @@ function readSessionCache(): SanVideoSnapshotCache | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as SanVideoSnapshotCache;
     if (!Array.isArray(parsed?.videos) || parsed.videos.length === 0) return null;
-    memorySnapshotCache = parsed;
-    return parsed;
+    const normalized: SanVideoSnapshotCache = {
+      ...parsed,
+      videos: parsed.videos.map((v) => ({
+        ...v,
+        title: decodeHtmlEntities(v.title),
+        channel: {
+          ...v.channel,
+          name: decodeHtmlEntities(v.channel.name),
+        },
+      })),
+    };
+    memorySnapshotCache = normalized;
+    return normalized;
   } catch {
     return null;
   }
@@ -637,9 +789,12 @@ const selectedChannelId = ref('all');
 const timeWindow = ref<TimeWindowKey>('all');
 const sortBy = ref<SortKey>('threshold');
 const youngOnly = ref(false);
+const showHiddenAndSaved = ref(false);
 const mobileFiltersOpen = ref(false);
 const viewMode = ref<ViewModeKey>(loadSavedViewMode());
 const visibleLimit = ref(36);
+
+const hiddenVideoIds = ref<Set<string>>(loadHiddenVideoIds());
 
 const activeFilterCount = computed(() => {
   let count = 0;
@@ -683,14 +838,37 @@ function setViewMode(mode: ViewModeKey) {
   }
 }
 
-const hotVideos = computed(() => allVideos.value.filter((v) => v.isOverThreshold));
+const allHotVideos = computed(() => allVideos.value.filter((v) => v.isOverThreshold));
+
+const hiddenInLoadedCount = computed(
+  () => allVideos.value.filter((v) => hiddenVideoIds.value.has(v.id)).length
+);
+
+const savedInLoadedCount = computed(
+  () => allVideos.value.filter((v) => inProductionIds.value.has(v.id)).length
+);
+
+const hiddenOrSavedTotalCount = computed(
+  () =>
+    allVideos.value.filter((v) => hiddenVideoIds.value.has(v.id) || inProductionIds.value.has(v.id))
+      .length
+);
+
+const baseVideos = computed(() => {
+  if (showHiddenAndSaved.value) return allVideos.value;
+  return allVideos.value.filter(
+    (v) => !hiddenVideoIds.value.has(v.id) && !inProductionIds.value.has(v.id)
+  );
+});
+
+const hotVideos = computed(() => baseVideos.value.filter((v) => v.isOverThreshold));
 const risingVideos = computed(() =>
-  allVideos.value.filter((v) => v.latestMeasuredVph !== null && v.latestMeasuredVph > 0)
+  baseVideos.value.filter((v) => v.latestMeasuredVph !== null && v.latestMeasuredVph > 0)
 );
 
 const hot24hCount = computed(() => {
   const cutoff = Date.now() - 24 * 3600 * 1000;
-  return hotVideos.value.filter((v) => new Date(v.publishedAt).getTime() >= cutoff).length;
+  return allHotVideos.value.filter((v) => new Date(v.publishedAt).getTime() >= cutoff).length;
 });
 
 const youngHotCount = computed(() => {
@@ -712,7 +890,7 @@ const maxVph = computed<number | null>(() => {
 });
 
 const avgThresholdPct = computed<number | null>(() => {
-  const ratios = hotVideos.value
+  const ratios = allHotVideos.value
     .map((v) => v.thresholdRatio)
     .filter((r): r is number => r !== null);
   if (ratios.length === 0) return null;
@@ -752,7 +930,7 @@ const filteredVideos = computed(() => {
 
   const q = searchQuery.value.trim().toLowerCase();
 
-  const filtered = allVideos.value.filter((v) => {
+  const filtered = baseVideos.value.filter((v) => {
     if (activeTab.value === 'potential' && !v.isOverThreshold) return false;
     if (activeTab.value === 'velocity' && !(v.latestMeasuredVph !== null && v.latestMeasuredVph > 0)) {
       return false;
@@ -863,7 +1041,15 @@ function enrichVideos(videos: VideoListItem[]): EnrichedVideo[] {
       v.latestMeasuredVph !== null && thr !== null && thr > 0
         ? Math.round((v.latestMeasuredVph / thr) * 100)
         : null;
-    return { ...v, thresholdRatio: ratio };
+    return {
+      ...v,
+      title: decodeHtmlEntities(v.title),
+      channel: {
+        ...v.channel,
+        name: decodeHtmlEntities(v.channel.name),
+      },
+      thresholdRatio: ratio,
+    };
   });
 }
 
@@ -973,6 +1159,21 @@ function onAiAnalyzed(videoId: string) {
   aiAnalyzedIds.value = next;
 }
 
+function handleToggleHideVideo(video: EnrichedVideo) {
+  const { next, isHidden } = toggleHiddenVideoId(hiddenVideoIds.value, video.id);
+  hiddenVideoIds.value = next;
+  if (isHidden) {
+    showToast('Đã ẩn video khỏi danh sách săn kèo', 'info', 2600);
+  } else {
+    showToast('Đã hiện lại video trong danh sách', 'success', 2400);
+  }
+}
+
+function handleUnhideAll() {
+  hiddenVideoIds.value = clearHiddenVideoIds();
+  showToast('Đã bỏ ẩn toàn bộ video đã bỏ qua', 'success', 2600);
+}
+
 async function handleQuickAddToProduction(video: EnrichedVideo, explicitKey?: string) {
   if (inProductionIds.value.has(video.id)) {
     showToast('Video này đã có trong bảng Tiến Độ Sản Xuất', 'info');
@@ -1066,7 +1267,7 @@ watch(scanRevision, () => {
   loadData({ forceRefresh: true });
 });
 
-watch([searchQuery, selectedChannelId, timeWindow, sortBy, youngOnly], () => {
+watch([searchQuery, selectedChannelId, timeWindow, sortBy, youngOnly, showHiddenAndSaved], () => {
   visibleLimit.value = 36;
 });
 
@@ -1555,6 +1756,137 @@ function getInitials(name: string): string {
   height: 15px;
 }
 
+/* Secondary Visibility Strip */
+.sv-filter-meta-row {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--em-border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.sv-filter-meta-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--em-text-muted);
+}
+
+.sv-filter-meta-left b {
+  color: var(--em-text);
+  font-weight: 600;
+}
+
+.sv-filter-meta-hint {
+  color: var(--em-text-muted);
+}
+
+.sv-filter-meta-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.sv-unhide-all-btn {
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--em-border);
+  background: transparent;
+  color: var(--em-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.sv-unhide-all-btn:hover {
+  background: var(--em-surface-elevated);
+  border-color: var(--em-border-strong);
+  color: var(--em-text);
+}
+
+.sv-visibility-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 9px 4px 6px;
+  border-radius: 9999px;
+  border: 1px solid var(--em-border);
+  background: var(--em-bg);
+  color: var(--em-text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.sv-visibility-switch:hover {
+  border-color: var(--em-border-strong);
+  color: var(--em-text);
+}
+
+.sv-visibility-switch.is-on {
+  border-color: rgba(139, 92, 246, 0.45);
+  background: rgba(139, 92, 246, 0.1);
+  color: var(--em-text);
+}
+
+.sv-switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--em-border-strong);
+  flex-shrink: 0;
+  transition: background-color 160ms ease;
+}
+
+.sv-visibility-switch.is-on .sv-switch-track {
+  background: var(--em-accent-violet);
+}
+
+.sv-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 9999px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 160ms ease;
+}
+
+.sv-visibility-switch.is-on .sv-switch-thumb {
+  transform: translateX(12px);
+}
+
+.sv-switch-label {
+  line-height: 1;
+}
+
+.sv-switch-count {
+  padding: 1px 6px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+}
+
+.sv-visibility-switch.is-on .sv-switch-count {
+  background: rgba(139, 92, 246, 0.22);
+  color: var(--em-accent-violet);
+}
+
 /* Video Grid (grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4) */
 .sv-grid {
   display: grid;
@@ -1587,7 +1919,16 @@ function getInitials(name: string): string {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: border-color 150ms ease;
+  transition: border-color 150ms ease, opacity 150ms ease;
+}
+
+.sv-card.is-hidden-card {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+.sv-card.is-hidden-card:hover {
+  opacity: 0.96;
 }
 
 .sv-card:hover {
@@ -1678,6 +2019,20 @@ function getInitials(name: string): string {
 .sv-alert-pill.is-pending {
   background: rgba(245, 158, 11, 0.9);
   color: #09090B;
+}
+
+.sv-hidden-chip {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(24, 24, 27, 0.88);
+  color: #D4D4D8;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
 }
 
 .sv-ai-chip {
@@ -1799,23 +2154,27 @@ function getInitials(name: string): string {
 
 .sv-card__actions {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: stretch;
+  gap: 7px;
 }
 
 .sv-action-ai,
 .sv-action-prod {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
   padding: 8px 10px;
   border-radius: 11px;
   font-size: 12px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  transition: background-color 150ms ease, border-color 150ms ease;
+  gap: 5px;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
 }
 
 .sv-action-ai {
@@ -1831,6 +2190,7 @@ function getInitials(name: string): string {
 .sv-action-ai svg {
   width: 14px;
   height: 14px;
+  flex-shrink: 0;
 }
 
 .sv-action-prod {
@@ -1847,6 +2207,40 @@ function getInitials(name: string): string {
   background: var(--em-accent-emerald-soft);
   color: var(--em-accent-emerald);
   border-color: rgba(16, 185, 129, 0.3);
+}
+
+.sv-action-hide {
+  flex: 0 0 36px;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border-radius: 11px;
+  border: 1px solid var(--em-border);
+  background: var(--em-bg);
+  color: var(--em-text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.sv-action-hide svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.sv-action-hide:hover {
+  background: var(--em-surface-elevated);
+  border-color: var(--em-border-strong);
+  color: var(--em-text);
+}
+
+.sv-action-hide.is-hidden {
+  background: rgba(139, 92, 246, 0.12);
+  border-color: rgba(139, 92, 246, 0.3);
+  color: var(--em-accent-violet);
 }
 
 /* Table View */
@@ -1893,6 +2287,27 @@ function getInitials(name: string): string {
 
 .sv-table tbody tr:hover {
   background: var(--em-surface-elevated);
+}
+
+.sv-table tbody tr.is-hidden-row {
+  opacity: 0.72;
+}
+
+.sv-table tbody tr.is-hidden-row:hover {
+  opacity: 0.96;
+}
+
+.sv-table-hidden-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  vertical-align: middle;
+  background: var(--em-surface-elevated);
+  color: var(--em-text-muted);
+  border: 1px solid var(--em-border);
 }
 
 .sv-table-video-cell {
@@ -1975,6 +2390,7 @@ function getInitials(name: string): string {
   border: 1px solid transparent;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
   margin-left: 6px;
 }
@@ -1994,6 +2410,23 @@ function getInitials(name: string): string {
   background: var(--em-accent-emerald-soft);
   color: var(--em-accent-emerald);
   border-color: transparent;
+}
+
+.sv-tbtn--hide {
+  background: transparent;
+  color: var(--em-text-muted);
+  border-color: var(--em-border);
+}
+
+.sv-tbtn--hide:hover {
+  background: var(--em-surface-elevated);
+  color: var(--em-text);
+}
+
+.sv-tbtn--hide.is-hidden {
+  background: rgba(139, 92, 246, 0.12);
+  color: var(--em-accent-violet);
+  border-color: rgba(139, 92, 246, 0.3);
 }
 
 /* Pagination / Empty / Error */

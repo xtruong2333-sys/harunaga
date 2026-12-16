@@ -96,6 +96,7 @@
 import { ref, computed, watch, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase';
+import { decodeHtmlEntities } from '@/utils/html-entities';
 
 interface SearchVideoItem {
   id: string;
@@ -180,7 +181,7 @@ async function ensureSearchData() {
     if (!channelsRes.error && channelsRes.data) {
       channels.value = channelsRes.data.map((c: any) => ({
         id: c.id,
-        name: c.name || 'Kênh chưa rõ',
+        name: decodeHtmlEntities(c.name) || 'Kênh chưa rõ',
         handle: c.handle || null,
         avatarUrl: c.avatar_url || null,
       }));
@@ -189,8 +190,8 @@ async function ensureSearchData() {
     if (!videosRes.error && videosRes.data) {
       videos.value = videosRes.data.map((v: any) => ({
         id: v.id,
-        title: v.title || 'Video không tiêu đề',
-        channelName: v.channels?.name || 'Kênh đối thủ',
+        title: decodeHtmlEntities(v.title) || 'Video không tiêu đề',
+        channelName: decodeHtmlEntities(v.channels?.name) || 'Kênh đối thủ',
         publishedAt: v.published_at || null,
         latestMeasuredVph:
           v.latest_measured_vph !== null && v.latest_measured_vph !== undefined
