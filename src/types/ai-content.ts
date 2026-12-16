@@ -18,10 +18,30 @@ export interface CommunityPollEn {
   options: string[];
 }
 
+export interface AiAnalysisMeta {
+  vision_used: boolean;
+  comments_analyzed: number;
+}
+
+export interface ThumbnailVisualAudit {
+  visual_elements_vi: string;
+  why_it_clicks_vi: string;
+  how_to_beat_it_vi: string;
+}
+
+export interface CommentInsights {
+  viewer_pain_points_vi: string[];
+  golden_upgrade_ideas_vi: string[];
+  pinned_comment_en: string;
+}
+
 export interface AiContentAnalysis {
+  analysis_meta?: AiAnalysisMeta | null;
   summary: string;
   content_angle: string;
   why_it_may_attract_attention: string[];
+  thumbnail_visual_audit?: ThumbnailVisualAudit | null;
+  comment_insights?: CommentInsights | null;
   title_ideas: string[];
   thumbnail_concepts: ThumbnailConcept[];
   english_titles?: string[];

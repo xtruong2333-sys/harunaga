@@ -45,6 +45,20 @@
                   >
                     AI đã lưu · {{ formatVnDateTime(currentAiMeta.updatedAt) }}
                   </span>
+                  <span
+                    v-if="analysisMeta?.vision_used"
+                    class="em-ai-source-badge em-ai-source-badge--vision"
+                    title="AI đã phân tích trực tiếp ảnh Thumbnail gốc đối thủ"
+                  >
+                    👁️ Đã soi ảnh
+                  </span>
+                  <span
+                    v-if="analysisMeta"
+                    class="em-ai-source-badge em-ai-source-badge--comments tabular-nums"
+                    :title="`Đã trích xuất ${analysisMeta.comments_analyzed} bình luận từ YouTube`"
+                  >
+                    {{ analysisMeta.comments_analyzed > 0 ? `💬 ${analysisMeta.comments_analyzed} bình luận` : '💬 Video tắt/ít bình luận' }}
+                  </span>
                 </div>
                 <h1 id="em-video-modal-title" class="em-drawer__title font-display">
                   {{ modalTitle }}
@@ -591,6 +605,57 @@
                     </div>
                   </div>
 
+                  <!-- Comment Mining Insights -->
+                  <div
+                    v-if="hasCommentInsights"
+                    class="em-drawer__card em-drawer__stack-sm"
+                  >
+                    <div class="em-ai-kicker-row">
+                      <span class="em-ai-kicker em-text-amber">Mỏ Vàng Từ Bình Luận Đối Thủ</span>
+                      <span v-if="analysisMeta" class="em-ai-lang-pill tabular-nums">
+                        {{ analysisMeta.comments_analyzed > 0 ? `${analysisMeta.comments_analyzed} cmt` : 'Suy luận chủ đề' }}
+                      </span>
+                    </div>
+
+                    <div v-if="commentPainPoints.length">
+                      <div class="em-ai-sublabel">Khán giả đang chê / thắc mắc gì</div>
+                      <ul class="em-ai-list">
+                        <li v-for="(pain, idx) in commentPainPoints" :key="`pain-${idx}`">
+                          {{ pain }}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div
+                      v-if="commentUpgrades.length"
+                      :class="{ 'em-ai-divider': commentPainPoints.length > 0 }"
+                    >
+                      <div class="em-ai-sublabel em-text-emerald">Góc cải tiến để vượt đối thủ</div>
+                      <ul class="em-ai-list">
+                        <li v-for="(idea, idx) in commentUpgrades" :key="`upg-${idx}`">
+                          {{ idea }}
+                        </li>
+                      </ul>
+                    </div>
+
+                    <div
+                      v-if="pinnedCommentEn"
+                      class="em-ai-studio-block"
+                    >
+                      <div class="em-ai-studio-head">
+                        <span>Gợi ý Pinned Comment (EN)</span>
+                        <button
+                          type="button"
+                          class="em-copy-btn"
+                          @click="copySnippet(pinnedCommentEn, 'Đã sao chép Pinned Comment (EN)!')"
+                        >
+                          Copy
+                        </button>
+                      </div>
+                      <p class="em-ai-studio-text em-italic">"{{ pinnedCommentEn }}"</p>
+                    </div>
+                  </div>
+
                   <!-- English Titles (5) & Vietnamese Titles (5) -->
                   <div
                     v-if="englishTitles.length || vietnameseTitles.length"
@@ -676,8 +741,44 @@
                   </div>
                 </div>
 
-                <!-- Right Column (7/12): Thumbnail Concepts & Whisk Prompts + Studio Package + VI Thumbnails -->
+                <!-- Right Column (7/12): Visual Audit + Thumbnail Concepts & Whisk Prompts + Studio Package + VI Thumbnails -->
                 <div class="em-col-7 em-col-scroll">
+                  <!-- Thumbnail Visual Audit (Vision) -->
+                  <div
+                    v-if="thumbnailVisualAudit"
+                    class="em-drawer__card em-drawer__stack-sm"
+                  >
+                    <div class="em-ai-kicker-row">
+                      <span class="em-ai-kicker em-text-violet">Soi Thị Giác Ảnh Bìa Gốc</span>
+                      <span
+                        class="em-ai-lang-pill"
+                        :class="{ 'em-ai-lang-pill--en': analysisMeta?.vision_used }"
+                      >
+                        {{ analysisMeta?.vision_used ? 'Vision AI' : 'Từ tiêu đề' }}
+                      </span>
+                    </div>
+
+                    <div class="em-visual-audit-grid">
+                      <div v-if="resolvedThumbUrl" class="em-visual-audit-thumb">
+                        <img :src="resolvedThumbUrl" :alt="modalTitle" />
+                      </div>
+                      <div class="em-visual-audit-meta">
+                        <div v-if="thumbnailVisualAudit.visual_elements_vi" class="em-visual-audit-row">
+                          <b>Những gì xuất hiện trên ảnh:</b>
+                          <p>{{ thumbnailVisualAudit.visual_elements_vi }}</p>
+                        </div>
+                        <div v-if="thumbnailVisualAudit.why_it_clicks_vi" class="em-visual-audit-row">
+                          <b>Lý do hút click:</b>
+                          <p>{{ thumbnailVisualAudit.why_it_clicks_vi }}</p>
+                        </div>
+                        <div v-if="thumbnailVisualAudit.how_to_beat_it_vi" class="em-visual-audit-row em-visual-audit-row--beat">
+                          <b>Cách làm nổi bật hơn đối thủ:</b>
+                          <p>{{ thumbnailVisualAudit.how_to_beat_it_vi }}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <!-- Thumbnail Concepts (EN Whisk + VI) -->
                   <div
                     v-if="englishThumbnails.length || vietnameseThumbnails.length"
@@ -949,6 +1050,19 @@ const englishTitles = computed(() => currentAnalysis.value?.english_titles ?? []
 const vietnameseTitles = computed(() => currentAnalysis.value?.title_ideas ?? []);
 const englishThumbnails = computed(() => currentAnalysis.value?.english_thumbnail_concepts ?? []);
 const vietnameseThumbnails = computed(() => currentAnalysis.value?.thumbnail_concepts ?? []);
+const analysisMeta = computed(() => currentAnalysis.value?.analysis_meta || null);
+const thumbnailVisualAudit = computed(() => {
+  const audit = currentAnalysis.value?.thumbnail_visual_audit;
+  if (!audit) return null;
+  if (!audit.visual_elements_vi && !audit.why_it_clicks_vi && !audit.how_to_beat_it_vi) return null;
+  return audit;
+});
+const commentPainPoints = computed(() => currentAnalysis.value?.comment_insights?.viewer_pain_points_vi ?? []);
+const commentUpgrades = computed(() => currentAnalysis.value?.comment_insights?.golden_upgrade_ideas_vi ?? []);
+const pinnedCommentEn = computed(() => currentAnalysis.value?.comment_insights?.pinned_comment_en?.trim() || '');
+const hasCommentInsights = computed(
+  () => Boolean(commentPainPoints.value.length || commentUpgrades.value.length || pinnedCommentEn.value)
+);
 const seoDescriptionEn = computed(() => currentAnalysis.value?.seo_description_en?.trim() || '');
 const seoTagsEn = computed(() => currentAnalysis.value?.seo_tags_en?.trim() || '');
 const introScriptEn = computed(() => currentAnalysis.value?.intro_script_en?.trim() || '');
@@ -1331,6 +1445,18 @@ async function handlePushAiToProduction(explicitKey?: string) {
       const viThumb = analysis.thumbnail_concepts?.[0];
       const notesParts = [
         `Góc tiếp cận: ${analysis.content_angle}`,
+        analysis.thumbnail_visual_audit?.how_to_beat_it_vi
+          ? `Cách làm ảnh bìa vượt đối thủ:\n${analysis.thumbnail_visual_audit.how_to_beat_it_vi}`
+          : '',
+        analysis.comment_insights?.golden_upgrade_ideas_vi?.length
+          ? `Góc cải tiến từ bình luận:\n- ${analysis.comment_insights.golden_upgrade_ideas_vi.join('\n- ')}`
+          : '',
+        analysis.comment_insights?.viewer_pain_points_vi?.length
+          ? `Vấn đề khán giả hay hỏi:\n- ${analysis.comment_insights.viewer_pain_points_vi.slice(0, 3).join('\n- ')}`
+          : '',
+        analysis.comment_insights?.pinned_comment_en
+          ? `Pinned Comment (EN): "${analysis.comment_insights.pinned_comment_en}"`
+          : '',
         enTitle ? `Tiêu đề EN gợi ý: ${enTitle}` : '',
         viTitle && enTitle ? `Tiêu đề VN gợi ý: ${viTitle}` : '',
         analysis.seo_description_en ? `Mô tả YouTube SEO (EN):\n${analysis.seo_description_en}` : '',
@@ -2478,6 +2604,100 @@ function getSnapRatio(vph: number | null): number | null {
   font-size: 11px;
   font-weight: 600;
   background: var(--em-accent-emerald-soft);
+  color: var(--em-accent-emerald);
+}
+
+.em-ai-source-badge {
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text-secondary);
+}
+
+.em-ai-source-badge--vision {
+  background: rgba(139, 92, 246, 0.14);
+  border-color: rgba(139, 92, 246, 0.35);
+  color: var(--em-accent-violet);
+}
+
+.em-ai-source-badge--comments {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.3);
+  color: var(--em-accent-amber);
+}
+
+.em-visual-audit-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 640px) {
+  .em-visual-audit-grid {
+    flex-direction: row;
+    align-items: flex-start;
+  }
+}
+
+.em-visual-audit-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--em-border);
+  background: var(--em-bg);
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .em-visual-audit-thumb {
+    width: 185px;
+  }
+}
+
+.em-visual-audit-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.em-visual-audit-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.em-visual-audit-row {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--em-text-secondary);
+}
+
+.em-visual-audit-row b {
+  display: block;
+  font-size: 12px;
+  color: var(--em-text);
+  margin-bottom: 2px;
+}
+
+.em-visual-audit-row p {
+  margin: 0;
+}
+
+.em-visual-audit-row--beat {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  background: var(--em-accent-emerald-soft);
+}
+
+.em-visual-audit-row--beat b {
   color: var(--em-accent-emerald);
 }
 

@@ -180,21 +180,23 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
   });
 
-  // 7. Model và Reasoning (Section 4, 10, 37 & 40)
-  describe('7. Model openai/gpt-oss-120b và reasoning_effort: low (Section 4, 10, 37 & 40)', () => {
+  // 7. Model Vision (Qwen 3.8 27B) & Text-Only (GPT-OSS-120B) trên Groq Free Tier
+  describe('7. Model Multimodal Vision & Text-Only trên Groq Free Tier', () => {
     const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
     const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
 
-    it('Edge Function cấu hình model chính xác là openai/gpt-oss-120b', () => {
-      expect(edgeFuncContent).toContain('model: "openai/gpt-oss-120b"');
+    it('Edge Function cấu hình model Vision qwen/qwen3.8-27b và Text openai/gpt-oss-120b', () => {
+      expect(edgeFuncContent).toContain('qwen/qwen3.8-27b');
+      expect(edgeFuncContent).toContain('openai/gpt-oss-120b');
     });
 
     it('Edge Function không sử dụng gpt-5.6-luna', () => {
       expect(edgeFuncContent).not.toContain('gpt-5.6-luna');
     });
 
-    it('Edge Function cấu hình reasoning_effort: "low" và không có temperature', () => {
-      expect(edgeFuncContent).toContain('reasoning_effort: "low"');
+    it('Edge Function cấu hình reasoning_effort hợp lý ("none" cho Vision, "low" cho Text-only) và không set temperature', () => {
+      expect(edgeFuncContent).toContain('groqBody.reasoning_effort = "none"');
+      expect(edgeFuncContent).toContain('groqBody.reasoning_effort = "low"');
       expect(edgeFuncContent).not.toContain('temperature:');
     });
 
@@ -203,7 +205,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
   });
 
-  // 8. Message Roles: system và user (Section 6 & 38)
+  // 8. Message Roles: system và user (Multimodal + Text)
   describe('8. Message Roles chuẩn hóa: system và user (Section 6 & 38)', () => {
     const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
     const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
@@ -212,8 +214,9 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
       expect(edgeFuncContent).toContain('{ role: "system", content: systemPrompt }');
     });
 
-    it('messages sử dụng role: "user" cho metadata video', () => {
-      expect(edgeFuncContent).toContain('{ role: "user", content: userPrompt }');
+    it('messages sử dụng role: "user" với payload multimodal (image_url) hoặc text', () => {
+      expect(edgeFuncContent).toContain('{ role: "user", content: userMessageContent }');
+      expect(edgeFuncContent).toContain('type: "image_url"');
     });
 
     it('không sử dụng role: "developer" trong messages gọi Groq', () => {
@@ -394,7 +397,7 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
     });
 
     it('giới hạn token hợp lý max_tokens để bảo toàn quota miễn phí', () => {
-      expect(edgeFuncContent).toContain('max_tokens: 5200');
+      expect(edgeFuncContent).toContain('max_tokens: 6500');
     });
   });
 
@@ -1803,6 +1806,103 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
         } finally {
           vi.spyOn(supabaseModule, 'isSupabaseConfigured').mockImplementation(origConfigured);
           vi.spyOn(supabaseModule, 'getSupabase').mockImplementation(origGetSupabase);
+        }
+      });
+    });
+
+    // 24. Nâng cấp Multimodal Vision & YouTube Comment Mining
+    describe('24. Multimodal Vision Thumbnail Audit & YouTube Comment Mining', () => {
+      it('A. Edge Function kéo commentThreads.list, chuyển thumbnail sang base64 data URI và định nghĩa thumbnail_visual_audit + comment_insights', () => {
+        const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
+        const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
+
+        expect(edgeFuncContent).toContain('youtube/v3/commentThreads');
+        expect(edgeFuncContent).toContain('order=relevance&maxResults=40&textFormat=plainText');
+        expect(edgeFuncContent).toContain('fetchThumbnailAsDataUri');
+        expect(edgeFuncContent).toContain('"thumbnail_visual_audit"');
+        expect(edgeFuncContent).toContain('"visual_elements_vi"');
+        expect(edgeFuncContent).toContain('"why_it_clicks_vi"');
+        expect(edgeFuncContent).toContain('"how_to_beat_it_vi"');
+        expect(edgeFuncContent).toContain('"comment_insights"');
+        expect(edgeFuncContent).toContain('"viewer_pain_points_vi"');
+        expect(edgeFuncContent).toContain('"golden_upgrade_ideas_vi"');
+        expect(edgeFuncContent).toContain('"pinned_comment_en"');
+        expect(edgeFuncContent).toContain('analysis_meta:');
+        expect(edgeFuncContent).toContain('vision_used:');
+        expect(edgeFuncContent).toContain('comments_analyzed:');
+      });
+
+      it('B. VideoDetailDrawer hiển thị badge Soi ảnh/Bình luận, khối Mỏ Vàng Bình Luận & Soi Thị Giác Ảnh Bìa Gốc an toàn', async () => {
+        const { default: VideoDetailDrawer } = await import('../src/components/videos/VideoDetailDrawer.vue');
+        const { mount, flushPromises } = await import('@vue/test-utils');
+        const { videoService } = await import('../src/services/video-service');
+        const { productionService } = await import('../src/services/production-service');
+
+        const fetchDetailSpy = vi.spyOn(videoService, 'fetchVideoDetail').mockResolvedValue({
+          id: 'vid-vision-1',
+          youtubeVideoId: 'abcVision01',
+          title: 'Fix Leaking Pipe in 30 Seconds',
+          url: 'https://youtube.com/watch?v=abcVision01',
+          thumbnailUrl: 'https://i.ytimg.com/vi/abcVision01/hqdefault.jpg',
+          publishedAt: '2026-12-10T10:00:00Z',
+          latestViewCount: 54000,
+          latestMeasuredVph: 3200,
+          channel: { id: 'ch-1', name: 'DIY Fix Lab', alertVphThreshold: 1000, status: 'active' } as any,
+          snapshots: [],
+        } as any);
+        const checkProdSpy = vi.spyOn(productionService, 'checkVideoInProduction').mockResolvedValue(null);
+
+        try {
+          const wrapper = mount(VideoDetailDrawer, {
+            props: {
+              videoId: 'vid-vision-1',
+              initialTab: 'ai',
+            },
+            global: {
+              stubs: {
+                Teleport: true,
+              },
+            },
+          });
+          await flushPromises();
+
+          (wrapper.vm as any).aiCache = {
+            'vid-vision-1': {
+              ...mockAnalysis,
+              analysis_meta: { vision_used: true, comments_analyzed: 24 },
+              thumbnail_visual_audit: {
+                visual_elements_vi: 'Cận cảnh bàn tay cầm mỏ lết siết ống PVC trên nền gạch trắng, có mũi tên đỏ.',
+                why_it_clicks_vi: 'Tạo cảm giác sửa cực nhanh chỉ bằng 1 dụng cụ quen thuộc.',
+                how_to_beat_it_vi: 'Dùng ảnh chia đôi Trước (nước phun mạnh) / Sau (khô ráo sạch sẽ) để tăng tương phản.',
+              },
+              comment_insights: {
+                viewer_pain_points_vi: [
+                  'Người xem hỏi ống bị nứt ngầm thì có dán keo này được không?',
+                  'Nhiều người phàn nàn đoạn đầu nói hơi dài dòng chưa vào thẳng cách làm.',
+                  'Thắc mắc loại băng tan nào chịu được nước nóng.',
+                ],
+                golden_upgrade_ideas_vi: [
+                  'Quay test thực tế dưới áp lực nước nóng ngay 10 giây đầu.',
+                  'Hiển thị rõ thông số kích thước đầu nối trên màn hình.',
+                ],
+                pinned_comment_en: 'Have you tried this on hot water pipes yet? Drop your results below!',
+              },
+            },
+          };
+          await flushPromises();
+
+          const text = wrapper.text();
+          expect(text).toContain('Đã soi ảnh');
+          expect(text).toContain('24 bình luận');
+          expect(text).toContain('Mỏ Vàng Từ Bình Luận Đối Thủ');
+          expect(text).toContain('Khán giả đang chê / thắc mắc gì');
+          expect(text).toContain('Góc cải tiến để vượt đối thủ');
+          expect(text).toContain('Gợi ý Pinned Comment (EN)');
+          expect(text).toContain('Soi Thị Giác Ảnh Bìa Gốc');
+          expect(text).toContain('Cách làm nổi bật hơn đối thủ:');
+        } finally {
+          fetchDetailSpy.mockRestore();
+          checkProdSpy.mockRestore();
         }
       });
     });

@@ -13,10 +13,13 @@ import {
   INVALID_KEY_ERROR_MESSAGE,
 } from './channel-service';
 import type {
+  AiAnalysisMeta,
   AiContentAnalysis,
   AiVideoOption,
+  CommentInsights,
   CommunityPollEn,
   StoredAiAnalysisRecord,
+  ThumbnailVisualAudit,
 } from '@/types/ai-content';
 
 export { getStoredAccessKey, setStoredAccessKey, clearStoredAccessKey, AccessKeyRequiredError };
@@ -58,10 +61,53 @@ export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
         }
       : null;
 
+  const rawMeta = raw?.analysis_meta;
+  const normalizedMeta: AiAnalysisMeta | null =
+    rawMeta && typeof rawMeta === 'object'
+      ? {
+          vision_used: Boolean(rawMeta.vision_used),
+          comments_analyzed: Number.isFinite(Number(rawMeta.comments_analyzed))
+            ? Math.max(0, Number(rawMeta.comments_analyzed))
+            : 0,
+        }
+      : null;
+
+  const rawAudit = raw?.thumbnail_visual_audit;
+  const normalizedAudit: ThumbnailVisualAudit | null =
+    rawAudit &&
+    (typeof rawAudit.visual_elements_vi === 'string' ||
+      typeof rawAudit.why_it_clicks_vi === 'string' ||
+      typeof rawAudit.how_to_beat_it_vi === 'string')
+      ? {
+          visual_elements_vi: String(rawAudit.visual_elements_vi || '').trim(),
+          why_it_clicks_vi: String(rawAudit.why_it_clicks_vi || '').trim(),
+          how_to_beat_it_vi: String(rawAudit.how_to_beat_it_vi || '').trim(),
+        }
+      : null;
+
+  const rawComments = raw?.comment_insights;
+  const normalizedComments: CommentInsights | null =
+    rawComments && typeof rawComments === 'object'
+      ? {
+          viewer_pain_points_vi: Array.isArray(rawComments.viewer_pain_points_vi)
+            ? rawComments.viewer_pain_points_vi.map((s: any) => String(s || '').trim()).filter(Boolean)
+            : [],
+          golden_upgrade_ideas_vi: Array.isArray(rawComments.golden_upgrade_ideas_vi)
+            ? rawComments.golden_upgrade_ideas_vi.map((s: any) => String(s || '').trim()).filter(Boolean)
+            : [],
+          pinned_comment_en: typeof rawComments.pinned_comment_en === 'string'
+            ? rawComments.pinned_comment_en.trim()
+            : '',
+        }
+      : null;
+
   return {
+    analysis_meta: normalizedMeta,
     summary: typeof raw?.summary === 'string' ? raw.summary : '',
     content_angle: typeof raw?.content_angle === 'string' ? raw.content_angle : '',
     why_it_may_attract_attention: Array.isArray(raw?.why_it_may_attract_attention) ? raw.why_it_may_attract_attention : [],
+    thumbnail_visual_audit: normalizedAudit,
+    comment_insights: normalizedComments,
     title_ideas: Array.isArray(raw?.title_ideas) ? raw.title_ideas : [],
     thumbnail_concepts: Array.isArray(raw?.thumbnail_concepts) ? raw.thumbnail_concepts : [],
     english_titles: Array.isArray(raw?.english_titles) ? raw.english_titles : [],
@@ -407,10 +453,11 @@ export const aiContentService = {
     }
 
     const normalized = normalizeAiContentAnalysis(data.data);
+    const modelName = data?.meta?.model_name || (normalized.analysis_meta?.vision_used ? 'qwen/qwen3.8-27b' : 'openai/gpt-oss-120b');
     saveAiAnalysisToLocalStorage({
       video_id: videoId,
       analysis_data: normalized,
-      model_name: data?.meta?.model_name || 'openai/gpt-oss-120b',
+      model_name: modelName,
       updated_at: data?.meta?.updated_at || new Date().toISOString(),
     });
 
@@ -443,6 +490,34 @@ export const aiContentService = {
       lines.push(`- [${idx + 1}] ${reason}`);
     });
     lines.push('');
+
+    if (analysis.thumbnail_visual_audit) {
+      lines.push('2B. SOI THỊ GIÁC ẢNH BÌA GỐC (VISION):');
+      if (analysis.thumbnail_visual_audit.visual_elements_vi) {
+        lines.push(`• Bố cục thực tế: ${analysis.thumbnail_visual_audit.visual_elements_vi}`);
+      }
+      if (analysis.thumbnail_visual_audit.why_it_clicks_vi) {
+        lines.push(`• Điểm hút click: ${analysis.thumbnail_visual_audit.why_it_clicks_vi}`);
+      }
+      if (analysis.thumbnail_visual_audit.how_to_beat_it_vi) {
+        lines.push(`• Cách làm nổi bật hơn: ${analysis.thumbnail_visual_audit.how_to_beat_it_vi}`);
+      }
+      lines.push('');
+    }
+
+    if (analysis.comment_insights) {
+      lines.push('2C. MỎ VÀNG TỪ BÌNH LUẬN ĐỐI THỦ:');
+      (analysis.comment_insights.viewer_pain_points_vi ?? []).forEach((p, idx) => {
+        lines.push(`- [Nỗi đau/Thắc mắc ${idx + 1}] ${p}`);
+      });
+      (analysis.comment_insights.golden_upgrade_ideas_vi ?? []).forEach((g, idx) => {
+        lines.push(`+ [Cải tiến ${idx + 1}] ${g}`);
+      });
+      if (analysis.comment_insights.pinned_comment_en) {
+        lines.push(`• Gợi ý Pinned Comment (EN): "${analysis.comment_insights.pinned_comment_en}"`);
+      }
+      lines.push('');
+    }
 
     lines.push('3. 5 ĐỀ XUẤT TIÊU ĐỀ MỚI:');
     (analysis.title_ideas ?? []).forEach((title, idx) => {
@@ -567,6 +642,26 @@ export const aiContentService = {
     if (analysis.intro_script_en) {
       lines.push('[5] KICH BAN MO DAU (INTRO SCRIPT EN):');
       lines.push(analysis.intro_script_en);
+      lines.push('');
+    }
+
+    if (analysis.comment_insights) {
+      const upgrades = analysis.comment_insights.golden_upgrade_ideas_vi ?? [];
+      if (upgrades.length > 0) {
+        lines.push('[5A] GOC CAI TIEN TU BINH LUAN KHAN GIA:');
+        upgrades.forEach((g, i) => lines.push(`${i + 1}. ${g}`));
+        lines.push('');
+      }
+      if (analysis.comment_insights.pinned_comment_en) {
+        lines.push('[5A-PIN] PINNED COMMENT GOI Y (EN):');
+        lines.push(analysis.comment_insights.pinned_comment_en);
+        lines.push('');
+      }
+    }
+
+    if (analysis.thumbnail_visual_audit?.how_to_beat_it_vi) {
+      lines.push('[5A-THUMB] CACH LAM THUMBNAIL NOI BAT HON DOI THU:');
+      lines.push(analysis.thumbnail_visual_audit.how_to_beat_it_vi);
       lines.push('');
     }
 
