@@ -80,25 +80,91 @@ interface ExtractedComment {
 
 function normalizeSrtTemplate(raw: string): string {
   return String(raw || "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/\*+/g, "")
+    .replace(/`+/g, "")
     .replace(/\r\n/g, "\n")
     .replace(/\r/g, "\n")
     .trim();
 }
 
-function clampTagsUnderLimit(rawTags: string, maxLen = 480): string {
-  const normalized = rawTags
-    .split(",")
-    .map((t) => t.trim())
-    .filter(Boolean);
+function stripMarkdownArtifacts(raw: unknown, allowHashtags = false): string {
+  let text = String(raw ?? "")
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/__([^_\n]+)__/g, "$1")
+    .replace(/\*+/g, "")
+    .replace(/`+/g, "");
+
+  text = allowHashtags
+    ? text.replace(/(^|\n)\s*#{1,6}\s+/g, "$1")
+    : text.replace(/(^|\n)\s*#{1,6}\s*/g, "$1").replace(/(^|\s)#+(?=\s|$)/g, "$1");
+
+  return text
+    .split("\n")
+    .map((line) => line.replace(/[ \t]{2,}/g, " ").trim())
+    .join("\n")
+    .trim();
+}
+
+function clampTagsUnderLimit(
+  rawTags: string,
+  maxLen = 480,
+  minLen = 400,
+  extraTitles: string[] = []
+): string {
+  const seen = new Set<string>();
   const kept: string[] = [];
-  for (const tag of normalized) {
-    const candidate = kept.length === 0 ? tag : `${kept.join(", ")}, ${tag}`;
-    if (candidate.length <= maxLen) {
-      kept.push(tag);
-    } else {
-      break;
+
+  const tryPush = (candidateTag: string): boolean => {
+    const clean = candidateTag.replace(/[#*`]+/g, "").replace(/\s+/g, " ").trim();
+    if (!clean || clean.length < 3) return false;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return false;
+    const joined = kept.length === 0 ? clean : `${kept.join(", ")}, ${clean}`;
+    if (joined.length > maxLen) return false;
+    seen.add(key);
+    kept.push(clean);
+    return true;
+  };
+
+  rawTags.split(",").forEach((t) => tryPush(t));
+
+  if (kept.join(", ").length < minLen) {
+    const titleDerived: string[] = [];
+    for (const title of extraTitles) {
+      const cleanedTitle = String(title || "")
+        .replace(/[^a-zA-Z0-9\s-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+      const words = cleanedTitle.split(" ").filter((w) => w.length > 2);
+      if (words.length >= 2) {
+        titleDerived.push(words.slice(0, 4).join(" "));
+      }
+      if (words.length >= 5) {
+        titleDerived.push(words.slice(-3).join(" "));
+      }
+    }
+    const evergreenTags = [
+      "diy life hacks",
+      "easy home diy",
+      "practical diy tips",
+      "step by step diy tutorial",
+      "smart everyday tricks",
+      "creative diy ideas",
+      "helpful workshop tips",
+      "simple repair guide",
+      "useful home hacks",
+      "clever tool tricks",
+      "beginner friendly diy",
+      "everyday problem solver",
+    ];
+    for (const candidate of [...titleDerived, ...evergreenTags]) {
+      if (kept.join(", ").length >= minLen) break;
+      tryPush(candidate);
     }
   }
+
   const result = kept.join(", ");
   if (result.length > 0) return result;
   return rawTags.trim().slice(0, maxLen);
@@ -396,6 +462,10 @@ QUY TẮC BẢO VỆ VÀ AN TOÀN TUYỆT ĐỐI:
 4. GIỚI HẠN DỮ LIỆU VÀ TRUNG THỰC:
    - Chỉ mô tả những chi tiết thật sự nhìn thấy trong ảnh thumbnail đính kèm; nếu không đính kèm ảnh (${visionUsed ? "ĐANG CÓ ẢNH ĐÍNH KÈM" : "KHÔNG CÓ ẢNH ĐÍNH KÈM"}), hãy ghi rõ nhận định dựa theo tiêu đề.
    - Các chỉ số view và VPH được cung cấp là dữ liệu đo lường thật từ hệ thống. Bạn KHÔNG được tự tính lại VPH, KHÔNG dự đoán view tương lai, KHÔNG suy diễn doanh thu.
+5. VĂN PHONG TIẾNG VIỆT TỰ NHIÊN & ĐỊNH DẠNG SẠCH:
+   - Toàn bộ các trường tiếng Việt (summary, content_angle, why_it_may_attract_attention, thumbnail_visual_audit, comment_insights, title_ideas, thumbnail_concepts, hook_ideas, originality_note) BẮT BUỘC viết bằng tiếng Việt tự nhiên, ngắn gọn, sắc bén, thực chiến như YouTube Creator / Editor Việt Nam trao đổi nghề với nhau.
+   - TUYỆT ĐỐI TRÁNH văn phong dịch word-by-word cứng nhắc kiểu máy dịch (cấm các cụm sáo rỗng như "thế hệ phổ thông", "hiệu ứng hiện tượng tích cực", "nhấn chìm vào quy trình", "sự công phu", "tạo ra trải nghiệm thị giác"). Viết thẳng vấn đề, nhìn phát hiểu ngay.
+   - TUYỆT ĐỐI KHÔNG dùng bất kỳ ký tự Markdown nào (*, **, #, _, \`) bên trong chuỗi giá trị JSON (ngoại trừ 3-5 #hashtag ở cuối seo_description_en).
 
 BẮT BUỘC TRẢ VỀ ĐÚNG CẤU TRÚC JSON SCHEMA:
 - summary: tóm tắt ngắn gọn bằng tiếng Việt (kết hợp thông tin từ tiêu đề, ảnh bìa và phản ứng người xem)
@@ -414,7 +484,7 @@ BẮT BUỘC TRẢ VỀ ĐÚNG CẤU TRÚC JSON SCHEMA:
 - english_titles: đúng 5 tiêu đề tiếng Anh tự nhiên theo phong cách YouTube quốc tế, tận dụng trực tiếp nỗi đau/thắc mắc từ viewer_pain_points để tối ưu sự tò mò và tỷ lệ nhấp (CTR)
 - english_thumbnail_concepts: đúng 3 concept Thumbnail tiếng Anh tối ưu cho công cụ tạo ảnh Whisk. RÀNG BUỘC QUAN TRỌNG: Bắt buộc căn cứ vào ảnh bìa thật vừa soi ở trên để viết 3 image_prompt_en sát thực tế ngách DIY/mẹo vặt (ưu tiên cận cảnh vật liệu/dụng cụ/thao tác thực tế, nền sạch tối giản hoặc chia đôi Before/After tương phản mạnh, tỷ lệ 16:9, ghi rõ "strictly no text, no letters, no watermark, clean 16:9 composition", tuyệt đối không bịa nhân vật hoạt hình lạc tông)
 - seo_description_en: mô tả YouTube tiếng Anh chuẩn SEO gồm: (1) 2 dòng mở đầu cực cuốn chứa từ khóa chính để hút CTR, (2) 1 đoạn tóm tắt ngắn gọn giá trị video, và (3) cuối cùng là 3-5 hashtags tiếng Anh
-- seo_tags_en: chuỗi từ khóa tiếng Anh phân cách bằng dấu phẩy, BẮT BUỘC tổng độ dài dưới 480 ký tự
+- seo_tags_en: chuỗi từ khóa tiếng Anh chuẩn YouTube (viết thường có dấu cách tự nhiên giữa các từ, KHÔNG dính liền chữ CamelCase, phân cách bằng dấu phẩy). BẮT BUỘC tổng độ dài đạt từ 400 đến 480 ký tự (tối đa không quá 490 ký tự, tuyệt đối không viết ngắn dưới 400 ký tự). Trộn đều từ khóa chính ngắn và từ khóa dài sát chủ đề DIY/mẹo vặt (~24-30 tags).
 - intro_script_en: đoạn kịch bản mở đầu tiếng Anh ngắn gọn: lời chào mở đầu tự nhiên -> nêu nhanh vấn đề/lợi ích chính giải quyết nỗi đau khán giả -> lời kêu gọi Like và Subscribe
 - srt_template_en: khung phụ đề chuẩn .SRT tiếng Anh (6-8 block có timestamp HH:MM:SS,mmm --> HH:MM:SS,mmm) gồm lời chào thân thiện, nhắc Like/Subscribe/xem hết video và các câu dẫn thao tác DIY ngắn gọn dễ hiểu
 - community_poll_en: { question, options (3-4 lựa chọn ngắn tiếng Anh) }
@@ -573,7 +643,7 @@ ${commentsBlock}
           },
           seo_tags_en: {
             type: "string",
-            description: "Comma-separated English YouTube tags strictly under 480 characters total",
+            description: "Comma-separated space-delimited lowercase English YouTube tags (NO CamelCase joined words; ~24-30 mixed head terms and long-tail DIY/how-to search phrases). MUST total 420-480 characters (never < 400, never > 490). Plain text, no markdown.",
           },
           intro_script_en: {
             type: "string",
@@ -801,53 +871,61 @@ ${commentsBlock}
       );
     }
 
-    // 10. Gắn analysis_meta trực tiếp từ server để đảm bảo chính xác 100%
+    // 10. Gắn analysis_meta trực tiếp từ server & làm sạch ký tự Markdown trước khi lưu
     const validatedResult: AiAnalysisResult = {
       analysis_meta: {
         vision_used: visionUsed,
         comments_analyzed: commentsAnalyzed,
       },
-      summary: String(parsed.summary),
-      content_angle: String(parsed.content_angle),
-      why_it_may_attract_attention: parsed.why_it_may_attract_attention.map((s: any) => String(s)),
+      summary: stripMarkdownArtifacts(parsed.summary),
+      content_angle: stripMarkdownArtifacts(parsed.content_angle),
+      why_it_may_attract_attention: parsed.why_it_may_attract_attention.map((s: any) => stripMarkdownArtifacts(s)),
       thumbnail_visual_audit: {
-        visual_elements_vi: String(parsed.thumbnail_visual_audit.visual_elements_vi || "").trim(),
-        why_it_clicks_vi: String(parsed.thumbnail_visual_audit.why_it_clicks_vi || "").trim(),
-        how_to_beat_it_vi: String(parsed.thumbnail_visual_audit.how_to_beat_it_vi || "").trim(),
+        visual_elements_vi: stripMarkdownArtifacts(parsed.thumbnail_visual_audit.visual_elements_vi),
+        why_it_clicks_vi: stripMarkdownArtifacts(parsed.thumbnail_visual_audit.why_it_clicks_vi),
+        how_to_beat_it_vi: stripMarkdownArtifacts(parsed.thumbnail_visual_audit.how_to_beat_it_vi),
       },
       comment_insights: {
         viewer_pain_points_vi: parsed.comment_insights.viewer_pain_points_vi
-          .map((s: any) => String(s || "").trim())
+          .map((s: any) => stripMarkdownArtifacts(s))
           .filter(Boolean)
           .slice(0, 5),
         golden_upgrade_ideas_vi: parsed.comment_insights.golden_upgrade_ideas_vi
-          .map((s: any) => String(s || "").trim())
+          .map((s: any) => stripMarkdownArtifacts(s))
           .filter(Boolean)
           .slice(0, 3),
-        pinned_comment_en: String(parsed.comment_insights.pinned_comment_en || "").trim(),
+        pinned_comment_en: stripMarkdownArtifacts(parsed.comment_insights.pinned_comment_en),
       },
-      title_ideas: parsed.title_ideas.map((s: any) => String(s)),
+      title_ideas: parsed.title_ideas.map((s: any) => stripMarkdownArtifacts(s)),
       thumbnail_concepts: parsed.thumbnail_concepts.map((t: any) => ({
-        concept: String(t.concept || ""),
-        visual_focus: String(t.visual_focus || ""),
-        text_overlay: String(t.text_overlay || ""),
+        concept: stripMarkdownArtifacts(t.concept),
+        visual_focus: stripMarkdownArtifacts(t.visual_focus),
+        text_overlay: stripMarkdownArtifacts(t.text_overlay),
       })),
-      english_titles: parsed.english_titles.map((s: any) => String(s)),
+      english_titles: parsed.english_titles.map((s: any) => stripMarkdownArtifacts(s)),
       english_thumbnail_concepts: parsed.english_thumbnail_concepts.map((t: any) => ({
-        title_en: String(t.title_en || ""),
-        overlay_text_en: String(t.overlay_text_en || ""),
-        image_prompt_en: String(t.image_prompt_en || ""),
+        title_en: stripMarkdownArtifacts(t.title_en),
+        overlay_text_en: stripMarkdownArtifacts(t.overlay_text_en),
+        image_prompt_en: stripMarkdownArtifacts(t.image_prompt_en),
       })),
-      seo_description_en: String(parsed.seo_description_en).trim(),
-      seo_tags_en: clampTagsUnderLimit(String(parsed.seo_tags_en), 480),
-      intro_script_en: String(parsed.intro_script_en).trim(),
+      seo_description_en: stripMarkdownArtifacts(parsed.seo_description_en, true),
+      seo_tags_en: clampTagsUnderLimit(
+        stripMarkdownArtifacts(parsed.seo_tags_en),
+        480,
+        400,
+        parsed.english_titles.map((s: any) => stripMarkdownArtifacts(s))
+      ),
+      intro_script_en: stripMarkdownArtifacts(parsed.intro_script_en),
       srt_template_en: normalizeSrtTemplate(String(parsed.srt_template_en)),
       community_poll_en: {
-        question: String(parsed.community_poll_en.question).trim(),
-        options: parsed.community_poll_en.options.map((o: any) => String(o).trim()).filter(Boolean).slice(0, 4),
+        question: stripMarkdownArtifacts(parsed.community_poll_en.question),
+        options: parsed.community_poll_en.options
+          .map((o: any) => stripMarkdownArtifacts(o))
+          .filter(Boolean)
+          .slice(0, 4),
       },
-      hook_ideas: parsed.hook_ideas.map((s: any) => String(s)),
-      originality_note: String(parsed.originality_note),
+      hook_ideas: parsed.hook_ideas.map((s: any) => stripMarkdownArtifacts(s)),
+      originality_note: stripMarkdownArtifacts(parsed.originality_note),
     };
 
     const nowIso = new Date().toISOString();

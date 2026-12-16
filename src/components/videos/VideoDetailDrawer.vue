@@ -142,12 +142,12 @@
                   :disabled="pushingToProduction || isInProduction"
                   @click="handlePushAiToProduction()"
                 >
-                  <svg v-if="!isInProduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <svg v-if="!isInProduction && !pushingToProduction" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
                   </svg>
                   <span v-if="isInProduction">✓ Đã trong Sản Xuất</span>
                   <span v-else-if="pushingToProduction">Đang đẩy...</span>
-                  <span v-else>+ Đẩy sang Tiến Độ Sản Xuất</span>
+                  <span v-else>Đẩy sang Tiến Độ Sản Xuất</span>
                 </button>
               </div>
             </div>
@@ -956,6 +956,195 @@
                       </ul>
                     </div>
                   </div>
+
+                  <!-- Test Thumbnail Giả Lập Trang Chủ YouTube -->
+                  <div class="em-drawer__card em-yt-sim-card">
+                    <button
+                      type="button"
+                      class="em-yt-sim-toggle"
+                      :aria-expanded="ytSimExpanded"
+                      @click="ytSimExpanded = !ytSimExpanded"
+                    >
+                      <div class="em-yt-sim-toggle-left">
+                        <span class="em-ai-kicker em-text-rose">Test Thumbnail Giả Lập Trang Chủ YouTube</span>
+                        <span v-if="simCustomThumbUrl" class="em-ai-lang-pill em-ai-lang-pill--en">Đã nạp ảnh</span>
+                        <span v-else class="em-ai-lang-pill">Ctrl + V · Whisk</span>
+                      </div>
+                      <svg
+                        class="em-yt-sim-chevron"
+                        :class="{ 'is-open': ytSimExpanded }"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2"
+                        aria-hidden="true"
+                      >
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+                      </svg>
+                    </button>
+
+                    <div v-if="ytSimExpanded" class="em-yt-sim-body">
+                      <!-- Paste / Upload & View Controls -->
+                      <div class="em-yt-sim-controls">
+                        <div
+                          class="em-yt-dropzone"
+                          :class="{ 'is-dragover': ytSimDragOver, 'has-image': Boolean(simCustomThumbUrl) }"
+                          tabindex="0"
+                          @paste.stop="onSimPaste"
+                          @dragover.prevent="ytSimDragOver = true"
+                          @dragleave.prevent="ytSimDragOver = false"
+                          @drop.prevent="onSimDrop"
+                        >
+                          <div class="em-yt-dropzone-text">
+                            <b>{{ simCustomThumbUrl ? 'Đã nạp ảnh thử nghiệm' : 'Dán trực tiếp ảnh từ Whisk (Ctrl + V)' }}</b>
+                            <span>Chỉ xử lý trên trình duyệt, không lưu lên server.</span>
+                          </div>
+                          <div class="em-yt-dropzone-actions">
+                            <label class="em-copy-btn em-yt-file-btn">
+                              Chọn file ảnh
+                              <input
+                                ref="ytSimFileInputRef"
+                                type="file"
+                                accept="image/*"
+                                class="em-sr-only"
+                                @change="onSimFileChange"
+                              />
+                            </label>
+                            <button
+                              v-if="simCustomThumbUrl"
+                              type="button"
+                              class="em-copy-btn"
+                              @click="clearSimThumbnail"
+                            >
+                              Xóa ảnh
+                            </button>
+                          </div>
+                        </div>
+
+                        <div class="em-yt-sim-toolbar">
+                          <div class="em-yt-sim-title-picker">
+                            <div class="em-yt-sim-picker-head">
+                              <span>Tiêu đề EN đang test</span>
+                              <div v-if="englishTitles.length" class="em-yt-title-pills">
+                                <button
+                                  v-for="(t, idx) in englishTitles"
+                                  :key="`sim-title-pill-${idx}`"
+                                  type="button"
+                                  class="em-yt-title-pill"
+                                  :class="{ 'is-active': simSelectedTitleIdx === idx }"
+                                  :title="t"
+                                  @click="selectSimTitle(idx)"
+                                >
+                                  #{{ idx + 1 }}
+                                </button>
+                              </div>
+                            </div>
+                            <input
+                              v-model="simCustomTitle"
+                              type="text"
+                              class="em-yt-title-input"
+                              placeholder="Chọn 1 trong 5 tiêu đề EN hoặc tự gõ tiêu đề test..."
+                            />
+                          </div>
+
+                          <div class="em-yt-sim-switches">
+                            <div class="em-yt-switch-group" role="group" aria-label="Chế độ thiết bị">
+                              <button
+                                type="button"
+                                class="em-yt-switch-btn"
+                                :class="{ 'is-active': simDevice === 'desktop' }"
+                                @click="simDevice = 'desktop'"
+                              >
+                                Desktop
+                              </button>
+                              <button
+                                type="button"
+                                class="em-yt-switch-btn"
+                                :class="{ 'is-active': simDevice === 'mobile' }"
+                                @click="simDevice = 'mobile'"
+                              >
+                                Mobile
+                              </button>
+                            </div>
+                            <div class="em-yt-switch-group" role="group" aria-label="Giao diện YouTube">
+                              <button
+                                type="button"
+                                class="em-yt-switch-btn"
+                                :class="{ 'is-active': simTheme === 'dark' }"
+                                @click="simTheme = 'dark'"
+                              >
+                                Dark
+                              </button>
+                              <button
+                                type="button"
+                                class="em-yt-switch-btn"
+                                :class="{ 'is-active': simTheme === 'light' }"
+                                @click="simTheme = 'light'"
+                              >
+                                Light
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+
+                      <!-- Simulated YouTube Home Feed -->
+                      <div
+                        class="em-yt-feed-stage"
+                        :class="[`is-${simTheme}`, `is-${simDevice}`]"
+                      >
+                        <div class="em-yt-feed-grid" :class="`is-${simDevice}`">
+                          <article
+                            v-for="card in simFeedCards"
+                            :key="card.key"
+                            class="em-yt-card"
+                            :class="{ 'is-yours': card.isYours }"
+                          >
+                            <div class="em-yt-thumb-wrap">
+                              <img
+                                v-if="card.thumbnailUrl"
+                                :src="card.thumbnailUrl"
+                                :alt="card.title"
+                                class="em-yt-thumb-img"
+                              />
+                              <div v-else class="em-yt-thumb-empty">
+                                <span>Dán ảnh (Ctrl + V)</span>
+                                <small>hoặc bấm Chọn file ảnh</small>
+                              </div>
+                              <span
+                                v-if="card.roleBadge"
+                                class="em-yt-role-badge"
+                                :class="card.isYours ? 'is-yours' : 'is-competitor'"
+                              >
+                                {{ card.roleBadge }}
+                              </span>
+                              <span class="em-yt-duration tabular-nums">{{ card.duration }}</span>
+                            </div>
+
+                            <div class="em-yt-card-body">
+                              <div
+                                class="em-yt-avatar"
+                                :style="{ backgroundColor: card.avatarColor }"
+                                aria-hidden="true"
+                              >
+                                {{ card.avatarInitial }}
+                              </div>
+                              <div class="em-yt-card-meta">
+                                <h4 class="em-yt-card-title">{{ card.title }}</h4>
+                                <p class="em-yt-card-sub">
+                                  {{ card.channelName }}
+                                  <span v-if="simDevice === 'mobile'"> · {{ card.metaLine }}</span>
+                                </p>
+                                <p v-if="simDevice === 'desktop'" class="em-yt-card-sub">
+                                  {{ card.metaLine }}
+                                </p>
+                              </div>
+                            </div>
+                          </article>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </template>
@@ -998,6 +1187,7 @@ const props = defineProps<{
   autoAnalyzeWhenMissing?: boolean;
   previewVideo?: VideoListItem | null;
   inProductionIds?: Set<string>;
+  referenceVideos?: VideoListItem[];
 }>();
 
 const emit = defineEmits<{
@@ -1033,6 +1223,16 @@ const localAddedIds = ref<Set<string>>(new Set());
 const showAccessKeyModal = ref(false);
 const accessKeyError = ref<string | null>(null);
 const pendingAction = ref<'ai' | 'production' | null>(null);
+
+// YouTube Home Feed Thumbnail Simulator state (local browser-only preview)
+const ytSimExpanded = ref(false);
+const ytSimDragOver = ref(false);
+const ytSimFileInputRef = ref<HTMLInputElement | null>(null);
+const simCustomThumbUrl = ref<string | null>(null);
+const simSelectedTitleIdx = ref<number>(0);
+const simCustomTitle = ref<string>('');
+const simDevice = ref<'desktop' | 'mobile'>('desktop');
+const simTheme = ref<'dark' | 'light'>('dark');
 
 const isOpen = computed(() => Boolean(props.videoId));
 
@@ -1577,6 +1777,221 @@ function handleClose() {
   emit('close');
 }
 
+function formatYoutubeMeta(views: number | null | undefined, publishedIsoOrRel?: string | null): string {
+  const viewText = views !== null && views !== undefined ? `${formatCompact(views)} views` : 'New video';
+  if (!publishedIsoOrRel) return viewText;
+  if (publishedIsoOrRel.includes('trước') || publishedIsoOrRel.includes('ago')) {
+    const enRel = publishedIsoOrRel
+      .replace('phút trước', 'minutes ago')
+      .replace('giờ trước', 'hours ago')
+      .replace('ngày trước', 'days ago')
+      .replace('Vừa đăng', 'Just now');
+    return `${viewText} · ${enRel}`;
+  }
+  const diff = Date.now() - new Date(publishedIsoOrRel).getTime();
+  if (isNaN(diff) || diff < 0) return `${viewText} · Recently`;
+  const hours = Math.floor(diff / 3600000);
+  if (hours < 1) return `${viewText} · Just now`;
+  if (hours < 24) return `${viewText} · ${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return `${viewText} · ${days} days ago`;
+}
+
+function getAvatarInitial(name: string): string {
+  const clean = decodeHtmlEntities(name || '').trim();
+  return clean ? clean.charAt(0).toUpperCase() : 'C';
+}
+
+const SIM_AVATAR_PALETTE = ['#3B82F6', '#8B5CF6', '#F59E0B', '#06B6D4'];
+const SIM_DURATIONS = ['09:24', '14:08', '11:32'];
+
+interface SimFeedCard {
+  key: string;
+  isYours: boolean;
+  roleBadge: string;
+  thumbnailUrl: string | null;
+  duration: string;
+  title: string;
+  channelName: string;
+  metaLine: string;
+  avatarInitial: string;
+  avatarColor: string;
+}
+
+const simFeedCards = computed<SimFeedCard[]>(() => {
+  const yourTitle = simCustomTitle.value.trim() || englishTitles.value[0] || modalTitle.value;
+  const competitorViews = detail.value?.latestViewCount ?? props.previewVideo?.latestViewCount;
+
+  const cards: SimFeedCard[] = [
+    {
+      key: 'yours',
+      isYours: true,
+      roleBadge: 'VIDEO CỦA BẠN',
+      thumbnailUrl: simCustomThumbUrl.value,
+      duration: '08:42',
+      title: yourTitle,
+      channelName: 'Your Channel',
+      metaLine: '124K views · 2 hours ago',
+      avatarInitial: 'Y',
+      avatarColor: '#10B981',
+    },
+    {
+      key: `competitor-${props.videoId || 'current'}`,
+      isYours: false,
+      roleBadge: 'ĐỐI THỦ',
+      thumbnailUrl: resolvedThumbUrl.value,
+      duration: '10:15',
+      title: modalTitle.value,
+      channelName: channelName.value,
+      metaLine: formatYoutubeMeta(competitorViews, publishedRelative.value),
+      avatarInitial: getAvatarInitial(channelName.value),
+      avatarColor: '#F43F5E',
+    },
+  ];
+
+  const peerCandidates = (props.referenceVideos || []).filter((v) => {
+    if (!v || v.id === props.videoId) return false;
+    return Boolean(deriveThumbnailUrl(v.thumbnailUrl, v.youtubeVideoId));
+  });
+
+  peerCandidates.slice(0, 2).forEach((peer, idx) => {
+    const peerChannel = decodeHtmlEntities(peer.channel?.name || 'DIY Channel');
+    cards.push({
+      key: `peer-${peer.id}`,
+      isYours: false,
+      roleBadge: '',
+      thumbnailUrl: deriveThumbnailUrl(peer.thumbnailUrl, peer.youtubeVideoId),
+      duration: SIM_DURATIONS[idx % SIM_DURATIONS.length],
+      title: decodeHtmlEntities(peer.title || 'Trending Video'),
+      channelName: peerChannel,
+      metaLine: formatYoutubeMeta(peer.latestViewCount, peer.publishedAt),
+      avatarInitial: getAvatarInitial(peerChannel),
+      avatarColor: SIM_AVATAR_PALETTE[idx % SIM_AVATAR_PALETTE.length],
+    });
+  });
+
+  const fallbackSamples: SimFeedCard[] = [
+    {
+      key: 'sample-peer-1',
+      isYours: false,
+      roleBadge: '',
+      thumbnailUrl: resolvedThumbUrl.value,
+      duration: '12:04',
+      title: 'Why Most People Fix This Wrong — Smart 2-Minute Garage Method',
+      channelName: 'Smart Workshop Pro',
+      metaLine: '482K views · 5 days ago',
+      avatarInitial: 'S',
+      avatarColor: '#3B82F6',
+    },
+    {
+      key: 'sample-peer-2',
+      isYours: false,
+      roleBadge: '',
+      thumbnailUrl: resolvedThumbUrl.value,
+      duration: '07:51',
+      title: 'I Tested 5 Everyday Tool Hacks So You Don’t Have To',
+      channelName: 'Practical Craft Lab',
+      metaLine: '219K views · 3 days ago',
+      avatarInitial: 'P',
+      avatarColor: '#F59E0B',
+    },
+  ];
+
+  while (cards.length < 4) {
+    const sample = fallbackSamples[cards.length - 2];
+    if (!sample) break;
+    cards.push(sample);
+  }
+
+  return cards;
+});
+
+function revokeSimThumbUrl(url: string | null) {
+  if (url && url.startsWith('blob:')) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore revoke errors
+    }
+  }
+}
+
+function applySimImageFile(file: File | null | undefined) {
+  if (!file || !file.type.startsWith('image/')) {
+    showToast('Vui lòng chọn hoặc dán đúng định dạng file ảnh.', 'error');
+    return;
+  }
+  revokeSimThumbUrl(simCustomThumbUrl.value);
+  simCustomThumbUrl.value = URL.createObjectURL(file);
+  ytSimExpanded.value = true;
+  showToast('Đã nạp ảnh thumbnail vào trình giả lập!', 'success');
+}
+
+function clearSimThumbnail() {
+  revokeSimThumbUrl(simCustomThumbUrl.value);
+  simCustomThumbUrl.value = null;
+  if (ytSimFileInputRef.value) {
+    ytSimFileInputRef.value.value = '';
+  }
+}
+
+function selectSimTitle(idx: number) {
+  simSelectedTitleIdx.value = idx;
+  if (englishTitles.value[idx]) {
+    simCustomTitle.value = englishTitles.value[idx];
+  }
+}
+
+function extractImageFileFromDataTransfer(dt: DataTransfer | null): File | null {
+  if (!dt) return null;
+  if (dt.items) {
+    for (let i = 0; i < dt.items.length; i++) {
+      const item = dt.items[i];
+      if (item.kind === 'file' && item.type.startsWith('image/')) {
+        const file = item.getAsFile();
+        if (file) return file;
+      }
+    }
+  }
+  if (dt.files) {
+    for (let i = 0; i < dt.files.length; i++) {
+      if (dt.files[i].type.startsWith('image/')) return dt.files[i];
+    }
+  }
+  return null;
+}
+
+function onSimPaste(e: ClipboardEvent) {
+  const imgFile = extractImageFileFromDataTransfer(e.clipboardData);
+  if (!imgFile) return;
+  e.preventDefault();
+  applySimImageFile(imgFile);
+}
+
+function onSimDrop(e: DragEvent) {
+  ytSimDragOver.value = false;
+  const imgFile = extractImageFileFromDataTransfer(e.dataTransfer);
+  if (imgFile) {
+    applySimImageFile(imgFile);
+  }
+}
+
+function onSimFileChange(e: Event) {
+  const input = e.target as HTMLInputElement | null;
+  const file = input?.files?.[0];
+  if (file) {
+    applySimImageFile(file);
+  }
+}
+
+function handleWindowPaste(e: ClipboardEvent) {
+  if (!isOpen.value || activeTab.value !== 'ai' || !ytSimExpanded.value) return;
+  const imgFile = extractImageFileFromDataTransfer(e.clipboardData);
+  if (!imgFile) return;
+  e.preventDefault();
+  applySimImageFile(imgFile);
+}
+
 function handleEsc(e: KeyboardEvent) {
   if (e.key !== 'Escape' && e.key !== 'Esc') return;
   if (e.isComposing || e.defaultPrevented) return;
@@ -1599,6 +2014,9 @@ watch(
       hoverIdx.value = null;
       snapshotLimit.value = 30;
       activeTab.value = props.initialTab || 'vph';
+      clearSimThumbnail();
+      simSelectedTitleIdx.value = 0;
+      simCustomTitle.value = '';
       loadDetail();
       loadSavedAiAnalysis(newId);
       await nextTick();
@@ -1630,12 +2048,26 @@ watch(chartRange, () => {
   hoverIdx.value = null;
 });
 
+watch(
+  englishTitles,
+  (titles) => {
+    if (titles.length > 0 && !simCustomTitle.value.trim()) {
+      simSelectedTitleIdx.value = 0;
+      simCustomTitle.value = titles[0];
+    }
+  },
+  { immediate: true }
+);
+
 onMounted(() => {
   window.addEventListener('keydown', handleEsc);
+  window.addEventListener('paste', handleWindowPaste);
 });
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleEsc);
+  window.removeEventListener('paste', handleWindowPaste);
+  revokeSimThumbUrl(simCustomThumbUrl.value);
 });
 
 function formatExact(val: number): string {
@@ -3163,5 +3595,437 @@ function getSnapRatio(vph: number | null): number | null {
   .em-modal-fade-leave-active .em-modal {
     transition: none;
   }
+}
+
+/* YouTube Home Feed Thumbnail Simulator */
+.em-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.em-yt-sim-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.em-yt-sim-toggle {
+  width: 100%;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  color: var(--em-text);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 150ms ease;
+}
+
+.em-yt-sim-toggle:hover {
+  background: var(--em-surface-elevated);
+}
+
+.em-yt-sim-toggle-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.em-yt-sim-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--em-text-muted);
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+
+.em-yt-sim-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.em-yt-sim-body {
+  padding: 0 16px 16px;
+  border-top: 1px solid var(--em-border);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.em-yt-sim-controls {
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.em-yt-dropzone {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--em-border-strong);
+  background: var(--em-surface-elevated);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  outline: none;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.em-yt-dropzone:focus,
+.em-yt-dropzone.is-dragover {
+  border-color: var(--em-accent-rose);
+  background: var(--em-accent-rose-soft);
+}
+
+.em-yt-dropzone.has-image {
+  border-style: solid;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.em-yt-dropzone-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.em-yt-dropzone-text b {
+  font-size: 13px;
+  color: var(--em-text);
+}
+
+.em-yt-dropzone-text span {
+  font-size: 11.5px;
+  color: var(--em-text-muted);
+}
+
+.em-yt-dropzone-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.em-yt-file-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.em-yt-sim-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .em-yt-sim-toolbar {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+}
+
+.em-yt-sim-title-picker {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.em-yt-sim-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--em-text-secondary);
+}
+
+.em-yt-title-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.em-yt-title-pill {
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+  color: var(--em-text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.em-yt-title-pill.is-active {
+  background: var(--em-accent-emerald-soft);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: var(--em-accent-emerald);
+}
+
+.em-yt-title-input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface);
+  color: var(--em-text);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+}
+
+.em-yt-title-input:focus {
+  border-color: var(--em-accent-violet);
+}
+
+@media (max-width: 767px) {
+  .em-yt-title-input {
+    font-size: 16px;
+    min-height: 40px;
+  }
+}
+
+.em-yt-sim-switches {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.em-yt-switch-group {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  border: 1px solid var(--em-border);
+  background: var(--em-surface-elevated);
+}
+
+.em-yt-switch-btn {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--em-text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 140ms ease;
+}
+
+.em-yt-switch-btn.is-active {
+  background: var(--em-surface);
+  color: var(--em-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+}
+
+/* YouTube Home Feed Stage */
+.em-yt-feed-stage {
+  border-radius: 14px;
+  padding: 14px;
+  border: 1px solid var(--em-border);
+  font-family: 'Roboto', 'Inter', system-ui, -apple-system, sans-serif;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.em-yt-feed-stage.is-dark {
+  background: #0f0f0f;
+  color: #f1f1f1;
+  --yt-card-meta: #aaaaaa;
+  --yt-empty-bg: #1c1c1f;
+  --yt-empty-border: #303036;
+}
+
+.em-yt-feed-stage.is-light {
+  background: #ffffff;
+  color: #0f0f0f;
+  --yt-card-meta: #606060;
+  --yt-empty-bg: #f4f4f5;
+  --yt-empty-border: #d4d4d8;
+}
+
+.em-yt-feed-stage.is-mobile {
+  display: flex;
+  justify-content: center;
+}
+
+.em-yt-feed-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 600px) {
+  .em-yt-feed-grid.is-desktop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 14px;
+  }
+}
+
+.em-yt-feed-grid.is-mobile {
+  max-width: 348px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.em-yt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.em-yt-thumb-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--yt-empty-bg);
+}
+
+.em-yt-feed-grid.is-mobile .em-yt-thumb-wrap {
+  border-radius: 10px;
+}
+
+.em-yt-card.is-yours .em-yt-thumb-wrap {
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.7);
+}
+
+.em-yt-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.em-yt-thumb-empty {
+  width: 100%;
+  height: 100%;
+  border: 1.5px dashed var(--yt-empty-border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 12px;
+  text-align: center;
+  color: var(--yt-card-meta);
+}
+
+.em-yt-thumb-empty span {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.em-yt-thumb-empty small {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+.em-yt-role-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+  backdrop-filter: blur(4px);
+}
+
+.em-yt-role-badge.is-yours {
+  background: rgba(16, 185, 129, 0.92);
+}
+
+.em-yt-role-badge.is-competitor {
+  background: rgba(244, 63, 94, 0.9);
+}
+
+.em-yt-duration {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.82);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.em-yt-card-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.em-yt-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.em-yt-card-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.em-yt-card-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.em-yt-card-sub {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--yt-card-meta);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 </style>

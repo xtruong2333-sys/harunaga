@@ -633,6 +633,7 @@
       :auto-analyze-when-missing="drawerAutoAnalyze"
       :preview-video="drawerPreviewVideo"
       :in-production-ids="inProductionIds"
+      :reference-videos="notableReferenceVideos"
       @close="closeDrawer"
       @added-to-production="onAddedToProduction"
       @ai-analyzed="onAiAnalyzed"
@@ -806,6 +807,19 @@ function setViewMode(mode: ViewModeKey) {
 }
 
 const allHotVideos = computed(() => allVideos.value.filter((v) => v.isOverThreshold));
+
+const notableReferenceVideos = computed<VideoListItem[]>(() => {
+  const combined = [...allHotVideos.value, ...allVideos.value];
+  const seen = new Set<string>();
+  const picked: VideoListItem[] = [];
+  for (const item of combined) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    picked.push(item);
+    if (picked.length >= 12) break;
+  }
+  return picked;
+});
 
 const hiddenInLoadedCount = computed(
   () => allVideos.value.filter((v) => hiddenVideoIds.value.has(v.id)).length

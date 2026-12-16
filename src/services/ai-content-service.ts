@@ -49,14 +49,33 @@ export function formatCommunityPollText(poll: CommunityPollEn | null | undefined
   return lines.join('\n');
 }
 
+export function stripMarkdownFromAiText(raw: unknown, allowHashtags = false): string {
+  if (typeof raw !== 'string') return '';
+  let text = raw
+    .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+    .replace(/__([^_\n]+)__/g, '$1')
+    .replace(/\*+/g, '')
+    .replace(/`+/g, '');
+
+  text = allowHashtags
+    ? text.replace(/(^|\n)\s*#{1,6}\s+/g, '$1')
+    : text.replace(/(^|\n)\s*#{1,6}\s*/g, '$1').replace(/(^|\s)#+(?=\s|$)/g, '$1');
+
+  return text
+    .split('\n')
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .join('\n')
+    .trim();
+}
+
 export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
   const rawPoll = raw?.community_poll_en;
   const normalizedPoll: CommunityPollEn | null =
-    rawPoll && typeof rawPoll.question === 'string' && rawPoll.question.trim()
+    rawPoll && typeof rawPoll.question === 'string' && stripMarkdownFromAiText(rawPoll.question)
       ? {
-          question: rawPoll.question.trim(),
+          question: stripMarkdownFromAiText(rawPoll.question),
           options: Array.isArray(rawPoll.options)
-            ? rawPoll.options.map((o: any) => String(o || '').trim()).filter(Boolean).slice(0, 4)
+            ? rawPoll.options.map((o: any) => stripMarkdownFromAiText(String(o || ''))).filter(Boolean).slice(0, 4)
             : [],
         }
       : null;
@@ -79,9 +98,9 @@ export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
       typeof rawAudit.why_it_clicks_vi === 'string' ||
       typeof rawAudit.how_to_beat_it_vi === 'string')
       ? {
-          visual_elements_vi: String(rawAudit.visual_elements_vi || '').trim(),
-          why_it_clicks_vi: String(rawAudit.why_it_clicks_vi || '').trim(),
-          how_to_beat_it_vi: String(rawAudit.how_to_beat_it_vi || '').trim(),
+          visual_elements_vi: stripMarkdownFromAiText(String(rawAudit.visual_elements_vi || '')),
+          why_it_clicks_vi: stripMarkdownFromAiText(String(rawAudit.why_it_clicks_vi || '')),
+          how_to_beat_it_vi: stripMarkdownFromAiText(String(rawAudit.how_to_beat_it_vi || '')),
         }
       : null;
 
@@ -90,35 +109,55 @@ export function normalizeAiContentAnalysis(raw: any): AiContentAnalysis {
     rawComments && typeof rawComments === 'object'
       ? {
           viewer_pain_points_vi: Array.isArray(rawComments.viewer_pain_points_vi)
-            ? rawComments.viewer_pain_points_vi.map((s: any) => String(s || '').trim()).filter(Boolean)
+            ? rawComments.viewer_pain_points_vi.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
             : [],
           golden_upgrade_ideas_vi: Array.isArray(rawComments.golden_upgrade_ideas_vi)
-            ? rawComments.golden_upgrade_ideas_vi.map((s: any) => String(s || '').trim()).filter(Boolean)
+            ? rawComments.golden_upgrade_ideas_vi.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
             : [],
           pinned_comment_en: typeof rawComments.pinned_comment_en === 'string'
-            ? rawComments.pinned_comment_en.trim()
+            ? stripMarkdownFromAiText(rawComments.pinned_comment_en)
             : '',
         }
       : null;
 
   return {
     analysis_meta: normalizedMeta,
-    summary: typeof raw?.summary === 'string' ? raw.summary : '',
-    content_angle: typeof raw?.content_angle === 'string' ? raw.content_angle : '',
-    why_it_may_attract_attention: Array.isArray(raw?.why_it_may_attract_attention) ? raw.why_it_may_attract_attention : [],
+    summary: stripMarkdownFromAiText(raw?.summary),
+    content_angle: stripMarkdownFromAiText(raw?.content_angle),
+    why_it_may_attract_attention: Array.isArray(raw?.why_it_may_attract_attention)
+      ? raw.why_it_may_attract_attention.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
+      : [],
     thumbnail_visual_audit: normalizedAudit,
     comment_insights: normalizedComments,
-    title_ideas: Array.isArray(raw?.title_ideas) ? raw.title_ideas : [],
-    thumbnail_concepts: Array.isArray(raw?.thumbnail_concepts) ? raw.thumbnail_concepts : [],
-    english_titles: Array.isArray(raw?.english_titles) ? raw.english_titles : [],
-    english_thumbnail_concepts: Array.isArray(raw?.english_thumbnail_concepts) ? raw.english_thumbnail_concepts : [],
-    seo_description_en: typeof raw?.seo_description_en === 'string' ? raw.seo_description_en : '',
-    seo_tags_en: typeof raw?.seo_tags_en === 'string' ? raw.seo_tags_en : '',
-    intro_script_en: typeof raw?.intro_script_en === 'string' ? raw.intro_script_en : '',
-    srt_template_en: typeof raw?.srt_template_en === 'string' ? raw.srt_template_en : '',
+    title_ideas: Array.isArray(raw?.title_ideas)
+      ? raw.title_ideas.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
+      : [],
+    thumbnail_concepts: Array.isArray(raw?.thumbnail_concepts)
+      ? raw.thumbnail_concepts.map((t: any) => ({
+          concept: stripMarkdownFromAiText(String(t?.concept || '')),
+          visual_focus: stripMarkdownFromAiText(String(t?.visual_focus || '')),
+          text_overlay: stripMarkdownFromAiText(String(t?.text_overlay || '')),
+        }))
+      : [],
+    english_titles: Array.isArray(raw?.english_titles)
+      ? raw.english_titles.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
+      : [],
+    english_thumbnail_concepts: Array.isArray(raw?.english_thumbnail_concepts)
+      ? raw.english_thumbnail_concepts.map((t: any) => ({
+          title_en: stripMarkdownFromAiText(String(t?.title_en || '')),
+          overlay_text_en: stripMarkdownFromAiText(String(t?.overlay_text_en || '')),
+          image_prompt_en: stripMarkdownFromAiText(String(t?.image_prompt_en || '')),
+        }))
+      : [],
+    seo_description_en: stripMarkdownFromAiText(raw?.seo_description_en, true),
+    seo_tags_en: stripMarkdownFromAiText(raw?.seo_tags_en),
+    intro_script_en: stripMarkdownFromAiText(raw?.intro_script_en),
+    srt_template_en: typeof raw?.srt_template_en === 'string' ? raw.srt_template_en.replace(/\*+/g, '').trim() : '',
     community_poll_en: normalizedPoll,
-    hook_ideas: Array.isArray(raw?.hook_ideas) ? raw.hook_ideas : [],
-    originality_note: typeof raw?.originality_note === 'string' ? raw.originality_note : '',
+    hook_ideas: Array.isArray(raw?.hook_ideas)
+      ? raw.hook_ideas.map((s: any) => stripMarkdownFromAiText(String(s || ''))).filter(Boolean)
+      : [],
+    originality_note: stripMarkdownFromAiText(raw?.originality_note),
   };
 }
 

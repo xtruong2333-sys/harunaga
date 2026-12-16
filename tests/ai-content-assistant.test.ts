@@ -1906,5 +1906,157 @@ describe('Bắt Bài Đối Thủ — Giai Đoạn 17.1: Chuyển Trợ Lý Nộ
         }
       });
     });
+
+    // 25. Tinh chỉnh văn phong VN tự nhiên, strip Markdown, Tags 400-480 ký tự & Giả lập Trang chủ YouTube
+    describe('25. Tinh chỉnh chất lượng đầu ra AI, bỏ lặp dấu + và Test Thumbnail Giả Lập Trang Chủ YouTube', () => {
+      it('A. Edge Function siết văn phong tiếng Việt thực chiến, cấm Markdown và ràng buộc seo_tags_en 400-480 ký tự', () => {
+        const edgeFuncFile = path.resolve(__dirname, '../supabase/functions/analyze-video-content/index.ts');
+        const edgeFuncContent = fs.readFileSync(edgeFuncFile, 'utf-8');
+
+        expect(edgeFuncContent).toContain('stripMarkdownArtifacts');
+        expect(edgeFuncContent).toContain('400 đến 480 ký tự');
+        expect(edgeFuncContent).toContain('490 ký tự');
+        expect(edgeFuncContent).toContain('VĂN PHONG TIẾNG VIỆT TỰ NHIÊN');
+      });
+
+      it('B. stripMarkdownFromAiText & normalizeAiContentAnalysis dọn sạch dấu * thừa nhưng giữ nguyên #hashtag ở seo_description_en', async () => {
+        const { stripMarkdownFromAiText, normalizeAiContentAnalysis } = await import('../src/services/ai-content-service');
+
+        expect(stripMarkdownFromAiText('### **Mẹo hay** cho *người mới*')).toBe('Mẹo hay cho người mới');
+        expect(stripMarkdownFromAiText('Line 1 **bold**\n\n#DIY #LifeHacks', true)).toBe('Line 1 bold\n\n#DIY #LifeHacks');
+
+        const cleaned = normalizeAiContentAnalysis({
+          ...mockAnalysis,
+          summary: '**Tóm tắt:** Video hướng dẫn *mẹo hay*',
+          title_ideas: ['**Tiêu đề 1**', '* Tiêu đề 2'],
+          seo_description_en: 'Hook line **now**\n\n#DIY #Hacks',
+          thumbnail_visual_audit: {
+            visual_elements_vi: '* Nền tối tương phản',
+            why_it_clicks_vi: '**Nhấn mạnh** công cụ',
+            how_to_beat_it_vi: '### Làm sáng nền',
+          },
+        });
+
+        expect(cleaned.summary).toBe('Tóm tắt: Video hướng dẫn mẹo hay');
+        expect(cleaned.title_ideas).toEqual(['Tiêu đề 1', 'Tiêu đề 2']);
+        expect(cleaned.seo_description_en).toBe('Hook line now\n\n#DIY #Hacks');
+        expect(cleaned.thumbnail_visual_audit?.visual_elements_vi).toBe('Nền tối tương phản');
+        expect(cleaned.thumbnail_visual_audit?.why_it_clicks_vi).toBe('Nhấn mạnh công cụ');
+        expect(cleaned.thumbnail_visual_audit?.how_to_beat_it_vi).toBe('Làm sáng nền');
+      });
+
+      it('C. VideoDetailDrawer không lặp dấu + ở nút Tiến Độ Sản Xuất và hoạt động đúng với Test Thumbnail Giả Lập Trang Chủ YouTube', async () => {
+        const { default: VideoDetailDrawer } = await import('../src/components/videos/VideoDetailDrawer.vue');
+        const { mount, flushPromises } = await import('@vue/test-utils');
+        const { videoService } = await import('../src/services/video-service');
+        const { productionService } = await import('../src/services/production-service');
+
+        const fetchDetailSpy = vi.spyOn(videoService, 'fetchVideoDetail').mockResolvedValue({
+          id: 'vid-sim-main',
+          youtubeVideoId: 'ytSimMain1',
+          title: 'Competitor Main Pipe Hack',
+          url: 'https://youtube.com/watch?v=ytSimMain1',
+          thumbnailUrl: 'https://i.ytimg.com/vi/ytSimMain1/hqdefault.jpg',
+          publishedAt: '2026-12-12T10:00:00Z',
+          latestViewCount: 82000,
+          latestMeasuredVph: 4100,
+          channel: { id: 'ch-1', name: 'DIY Main Channel', alertVphThreshold: 1200, status: 'active' } as any,
+          snapshots: [],
+        } as any);
+        const checkProdSpy = vi.spyOn(productionService, 'checkVideoInProduction').mockResolvedValue(null);
+
+        const referenceVideos = [
+          {
+            id: 'vid-peer-1',
+            youtubeVideoId: 'peerYt1',
+            title: 'Peer Hot Video One',
+            thumbnailUrl: 'https://i.ytimg.com/vi/peerYt1/hqdefault.jpg',
+            publishedAt: '2026-12-14T08:00:00Z',
+            latestViewCount: 45000,
+            latestMeasuredVph: 2600,
+            channel: { id: 'ch-2', name: 'Garage Tricks', alertVphThreshold: 900, status: 'active' },
+          },
+          {
+            id: 'vid-peer-2',
+            youtubeVideoId: 'peerYt2',
+            title: 'Peer Hot Video Two',
+            thumbnailUrl: 'https://i.ytimg.com/vi/peerYt2/hqdefault.jpg',
+            publishedAt: '2026-12-13T08:00:00Z',
+            latestViewCount: 31000,
+            latestMeasuredVph: 1900,
+            channel: { id: 'ch-3', name: 'Smart Home Fixes', alertVphThreshold: 800, status: 'active' },
+          },
+        ] as any[];
+
+        try {
+          const wrapper = mount(VideoDetailDrawer, {
+            props: {
+              videoId: 'vid-sim-main',
+              initialTab: 'ai',
+              referenceVideos,
+            },
+            global: {
+              stubs: {
+                Teleport: true,
+              },
+            },
+          });
+          await flushPromises();
+
+          const prodBtnText = wrapper.find('.em-btn--prod').text();
+          expect(prodBtnText).toContain('Đẩy sang Tiến Độ Sản Xuất');
+          expect(prodBtnText).not.toContain('+ Đẩy sang Tiến Độ Sản Xuất');
+
+          (wrapper.vm as any).aiCache = {
+            'vid-sim-main': {
+              ...mockAnalysis,
+              english_titles: [
+                'Stop Wasting Tape! The 30-Second Pipe Seal Trick',
+                'Plumbers Hide This Simple PVC Fix',
+                'How To Seal Any Leak With One Tool',
+                'This 2-Dollar Trick Saved My Bathroom Pipe',
+                'Why Your PVC Joint Keeps Leaking (Fix Fast)',
+              ],
+            },
+          };
+          await flushPromises();
+
+          const simToggle = wrapper.find('.em-yt-sim-toggle');
+          expect(simToggle.exists()).toBe(true);
+          expect(simToggle.text()).toContain('Test Thumbnail Giả Lập Trang Chủ YouTube');
+
+          await simToggle.trigger('click');
+          await flushPromises();
+
+          // 4 cards in simulated YouTube Home Feed: Your Video + Competitor + 2 real peers
+          const feedCards = wrapper.findAll('.em-yt-card');
+          expect(feedCards.length).toBe(4);
+          expect(wrapper.text()).toContain('VIDEO CỦA BẠN');
+          expect(wrapper.text()).toContain('ĐỐI THỦ');
+          expect(wrapper.text()).toContain('Peer Hot Video One');
+          expect(wrapper.text()).toContain('Peer Hot Video Two');
+
+          // Quick select English title #2
+          const titlePills = wrapper.findAll('.em-yt-title-pill');
+          expect(titlePills.length).toBe(5);
+          await titlePills[1].trigger('click');
+          await flushPromises();
+          expect(feedCards[0].text()).toContain('Plumbers Hide This Simple PVC Fix');
+
+          // Switch Mobile & Light mode
+          const switchBtns = wrapper.findAll('.em-yt-switch-btn');
+          await switchBtns.find((b) => b.text() === 'Mobile')!.trigger('click');
+          await switchBtns.find((b) => b.text() === 'Light')!.trigger('click');
+          await flushPromises();
+
+          const stage = wrapper.find('.em-yt-feed-stage');
+          expect(stage.classes()).toContain('is-mobile');
+          expect(stage.classes()).toContain('is-light');
+        } finally {
+          fetchDetailSpy.mockRestore();
+          checkProdSpy.mockRestore();
+        }
+      });
+    });
   });
 });
